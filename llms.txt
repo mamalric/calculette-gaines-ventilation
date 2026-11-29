@@ -1,0 +1,58 @@
+# Calculette Gaines de ventilation (outil B27)
+
+> Dimensionnement des gaines des réseaux d'air (soufflage, reprise, extraction, air neuf, rejet) saisis sur un synoptique : sections, vitesses, pertes de charge linéaires et singulières selon l'annexe A du NF DTU 68.3 P1-1-1 (juin 2013), circuit le plus défavorisé, pression et puissance spécifique de chaque ventilateur, fuites, métré et note de calcul. Un agent peut calculer et produire la note : mêmes outils dans la page (window.B27 et WebMCP), en Node et par un serveur MCP local.
+
+Base URL: https://mamalric.github.io/calculette-gaines-ventilation/
+
+Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le jugement de l'ingénieur, qui vérifie les hypothèses et signe la note. Rien n'est envoyé à un serveur : le calcul tourne dans le navigateur ou dans Node.
+
+## Trois façons de piloter
+
+1. Agent qui pilote un navigateur : ouvrir la page, puis en JavaScript `B27.outils()` pour la liste et `await B27.appeler(nom, entree)` pour lancer un outil. Raccourcis : `B27.exemple()`, `B27.calculer(reseau)`, `B27.charger(reseau)`, `B27.lire()`, `B27.restaurer()`, `B27.note({ sortie: "ouvrir" })`. Dans un navigateur qui propose WebMCP, les mêmes outils sont déclarés par `document.modelContext.registerTool`.
+2. Agent qui exécute du code : télécharger `src/api_ia.js`, `src/aeraulique.js`, `src/singularites.js` et `src/donnees.js` dans un même dossier, puis `node -e "const IA = require('./api_ia.js'); console.log(JSON.stringify(IA.calculer(IA.exemple()).resume, null, 1))"`. Fonctions : `IA.catalogue()`, `IA.exemple()`, `IA.calculer(reseau)` (rend `{ reseau, resultat, resume }` : le réseau complété, le résultat brut du moteur et le résumé, seul à lire), `IA.debitReglementaire(local)`.
+3. Serveur MCP local (transport stdio, MCP 2026-07-28 et 2025-11-25) : cloner le dépôt puis `claude mcp add gaines -- node <dossier>/src/mcp_serveur.js`.
+
+## Outils
+
+- `gaines_catalogue` : réseaux, appareils, diamètres (NF EN 1506), sections rectangulaires (NF EN 1505), géométries de coudes, classes d'étanchéité et de puissance spécifique, pertes par défaut des composants.
+- `gaines_exemple` : un réseau complet au bon format (CTA de bureaux sur trois niveaux), à recopier.
+- `gaines_calculer { reseau }` : débits, sections, vitesses, pertes de charge, circuits les plus défavorisés, pression, puissance et SFP des ventilateurs, équilibrage des bouches, fuites, métré.
+- `gaines_debit { mode, ... }` : débit réglementaire d'un local (arrêté du 24 mars 1982 pour les pièces de service d'un logement, Code du travail art. R. 4222-6 pour un local de travail).
+- Dans la page seulement : `gaines_lire`, `gaines_charger { reseau }`, `gaines_restaurer`, `gaines_note { affaire, sortie }`.
+
+Chaque calcul rend un résumé : `conforme`, `verdict`, valeurs en unités explicites (`q_m3h`, `v_ms`, `R_pa_par_m`, `dp_pa`, `sfp_w_par_m3s`...), `ventilateurs`, `troncons`, `bouches` (avec la pression `a_equilibrer_pa`), `metre`, `fuites`, `alertes` qui citent le paragraphe du texte, `hypotheses`, `erreurs` et `completions` (valeurs prises par défaut ou déduites).
+
+## Format des réseaux
+
+Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `gaines_calculer`).
+
+- Réseau ramifié : `noeuds` (`id`, `type` : `source` pour un ventilateur, `noeud` pour une dérivation, `groupe` pour une bouche, une prise d'air neuf ou un rejet) et `troncons` (`de` côté ventilateur, `vers`, `longueur` développée en m). Les coordonnées `x`, `y` sont facultatives : la page dispose le synoptique.
+- Ventilateur : `appareil` `cta` (double flux : soufflage, reprise, air neuf, rejet), `caisson` (extraction, rejet) ou `insufflation` (air neuf, soufflage). Chaque tronçon qui part du ventilateur porte son `reseau` ; les tronçons suivants en héritent. `composants` liste les pertes internes `{ nom, cote, pa }` ; absents, valeurs par défaut du FD CEN/TR 16798-4.
+- Bouches : `debit` en m3/h, `nombre` de bouches identiques, `perte` propre en Pa (fabricant). La prise d'air neuf et le rejet prennent le débit de leur côté du ventilateur.
+- Tés : `branche` (`direct` ou `derivation`) sur le tronçon qui part du nœud, quand le réseau n'a pas de coordonnées ; sinon la branche de plus fort débit est le passage direct.
+- Niveaux : `parametres.etages` du bas vers le haut avec leur `altitude` en m ; `etage` d'un nœud est l'indice du niveau.
+- Paramètres utiles : `usage` (`habitation` ou `tertiaire`), `critere` (`abaque`, `vitesse` ou `perte`), `ambiance` (`nr30`, `nr40`, `industriel`), `forme`, `hauteurMax`, `etancheite`, `rendement`.
+
+## Déroulé type
+
+1. Lire `gaines_catalogue` et `gaines_exemple`.
+2. Décrire le réseau : ventilateurs, dérivations, bouches avec leur débit (au besoin `gaines_debit`), tronçons avec leur longueur et leurs coudes, niveaux dans `parametres.etages`.
+3. `gaines_calculer`, corriger les erreurs, rapporter le verdict, les alertes, les hypothèses et les completions à l'utilisateur.
+4. Note de calcul : dans la page, `gaines_charger` puis `gaines_note`. L'indice de la note ne change qu'à une nouvelle diffusion.
+
+## Règles pour l'agent
+
+- Ne jamais rendre une section ou une pression sans le verdict, les alertes et les valeurs prises par défaut.
+- Le critère de dimensionnement, le rendement et les pertes des composants sont des choix de l'ingénieur : les lui faire confirmer, et remplacer les valeurs par défaut par celles des fabricants.
+- Hors logement, le NF DTU 68.3 P1-1-1 est appliqué hors de son domaine (il vise les bâtiments d'habitation) : le dire.
+- `charger` remplace le réseau saisi par l'utilisateur dans la page ; `restaurer` le remet.
+
+## Documents
+
+- [Description des outils](b27-outil.json): noms, rôles et schémas JSON des entrées, pages, moteurs, serveur MCP
+- [Calculette](index.html): synoptique, résultats et note de calcul
+- [Module des outils](src/api_ia.js): schémas, calcul et résumé, page et Node
+- [Moteur aéraulique](src/aeraulique.js): sections, pertes linéaires, circuits, ventilateurs, fuites
+- [Pertes singulières](src/singularites.js): coefficients de l'annexe A du NF DTU 68.3 P1-1-1, source rappelée sur chacun
+- [Données](src/donnees.js): valeurs relevées dans les textes, avec leurs sources
+- [Serveur MCP](src/mcp_serveur.js): stdio, sans dépendance

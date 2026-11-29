@@ -1,0 +1,24 @@
+# Journal
+
+<!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
+
+## 2026-11-29 (codage de la version 1)
+- Carte du parcours et `id` validés par Marius ("Oui, on code").
+- Annexe A du NF DTU 68.3 P1-1-1 relevée page par page (31 formules, 24 tableaux, 18 règles) et codée dans `src/singularites.js` : coudes, tés en divergence et en confluence (circulaires et rectangulaires), changements de section, flexibles. Points douteux du texte relevés : coefficients imprimés avec un point médian, "v2/S" au § A.3.2.4, formule de confluence à 45° incohérente, tableaux A.13 et A.15 qui paraissent recalculés sur une autre vitesse, vitesse de référence absente pour A.11 et le té-souche, k = 9·10⁶ au § A.2.1 contre 10⁷ au § A.3.5.1 pour les flexibles. Lectures retenues écrites dans les hypothèses de la note.
+- Viscosité de l'air sourcée : NF EN 12599 (octobre 2026), annexe I, tableau I.1. Rugosité recalée à 0,083 mm, écart au DTU de 13 % au plus (et non 6 % comme au premier calage, fait avec une viscosité provisoire).
+- Moteur `src/aeraulique.js`, données `src/donnees.js`, page, synoptique, résultats, note de calcul, pilotage par une IA (`src/api_ia.js`, `src/mcp_serveur.js`, `b27-outil.json`, `llms.txt`), icônes et aperçu. La disposition automatique du synoptique, reprise de la Calculette Eau froide, faisait se chevaucher les réseaux d'une CTA : revue (départs par le haut et par le bas, colonnes libres sur tous les niveaux), et l'exemple a un nœud par té.
+- Vérifié dans l'application : exemple, synoptique, panneau, accessoires, aide au débit, fuites, usage habitation, critère de vitesse, résultats, note de calcul, window.B27, téléphone et thème sombre. Tests : 17 (moteur), 10 (pilotage, serveur MCP sous les deux versions du protocole, WebMCP simulé), 400 réseaux tirés au hasard.
+- Corrigé en vérifiant : un accessoire sans perte comptait 0 Pa sans le dire (il est signalé) ; les tés d'un réseau sans coordonnées étaient tous des dérivations (la branche de plus fort débit devient le passage direct).
+- Carte : 14 étapes vérifiées dans l'application passent à "fait" ; VMC collective reste à faire (version 2).
+- Pas de commit, pas de dépôt, rien de publié.
+- Reste à faire : relecture de la note de l'exemple et des lectures de l'annexe A par Marius ; dépôt, GitHub Pages et tuile du Hub sur son accord ; version 2 (VMC collective) ; aide au débit sans le RSD tant que son texte manque.
+
+## 2026-11-29
+- Création du projet à partir du modèle `application`, à la demande de Marius (série de calculettes lancées le même jour : chauffage et eau glacée, gaines de ventilation, eaux pluviales, bac à graisse, gaz).
+- Lu : la Calculette Eau froide (cahier des charges, carte, convention de pilotage par une IA, interface en ligne), le projet Plenum (moteur aéraulique en Rust : Colebrook, coefficients et vitesses sans source), le classeur de note aéraulique de l'équipe (perte du réseau de CTA estimée d'un seul chiffre), les tableaux de sections de l'ancien standard (débit admis par section en ISO 30, ISO 40 et industriel), la tuile réservée du Hub (`dimensionnement-gaine-ventilation`).
+- Textes lus dans la bibliothèque : NF DTU 68.3 P1-1-1 (juin 2013, § 1, 5.1.8 à 5.2, annexe A), NF DTU 68.3 P1-1-2 (§ 5.1.5, 5.1.9), NF EN 1505 et NF EN 1506 (tableaux 1), NF EN 16798-3 (avril 2025, § 9.5, 9.8.6), FD CEN/TR 16798-4 (tableau 11). Aucun texte trouvé qui fixe une méthode ou des vitesses pour le tertiaire.
+- Vision proposée dans `docs/cahier-des-charges.md`, carte du parcours version 1 en brouillon. Rien n'est codé.
+- Décisions de Marius le même jour : réseau générique (tertiaire et logement) d'abord, VMC collective en version 2 ; pertes linéaires par la relation du DTU en logement et par Colebrook-White ailleurs ; critère par défaut hors logement : tableaux de l'ancien standard ("ISO 30" et "ISO 40" désignent les courbes NR 30 et NR 40) ; formes circulaire, rectangulaire, oblong et flexible ; débits saisis avec une aide réglementaire ; options métré, débit de fuite et puissance du ventilateur ; pas d'affaire de référence, réseaux d'essai.
+- Rugosité des conduits d'air cherchée sur Batipédia (titres et contenu) : aucun texte de ventilation n'en donne, seulement des conduits de fumée (NF EN 13384-1, NF EN 13084-1). Repli voulu par Marius : rugosité calée sur la relation du DTU § A.2.1, environ 0,08 mm au premier calage (viscosité de l'air encore à sourcer), à 6 % près de 100 à 1 250 mm et de 2 à 8 m/s. Repérés pour plus tard, non téléchargés : NF EN 14239 (août 2004), NF DTU 68.3 P1-1-4 (avril 2017), cahier du CSTB sur la VMC hygroréglable en collectif.
+- Vision et carte mises à jour (carte version 1, toujours en brouillon, sans alerte).
+- Reste à faire : faire valider la carte et l'`id` proposé (`2026-11-29-calculette-gaines-ventilation`), puis coder.

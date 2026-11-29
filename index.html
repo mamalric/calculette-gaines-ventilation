@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dimensionnement des gaines de ventilation</title>
+<meta name="description" content="Réseaux d'air saisis sur un synoptique : sections proposées ou contrôlées, vitesses, pertes de charge (NF DTU 68.3 P1-1-1, annexe A), circuit le plus défavorisé, pression et puissance du ventilateur, fuites, métré et note de calcul.">
+
+<!-- Aperçu du lien (Teams, Outlook...) : image matricielle 1200 x 630, pictogramme au centre pour survivre au recadrage carré -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Outils B27">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Dimensionnement des gaines de ventilation">
+<meta property="og:description" content="Sections, vitesses et pertes de charge des réseaux d'air, pression du ventilateur et note de calcul, saisie sur synoptique.">
+<meta property="og:url" content="https://mamalric.github.io/calculette-gaines-ventilation/">
+<meta property="og:image" content="https://mamalric.github.io/calculette-gaines-ventilation/apercu.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gaines de ventilation, un outil B27 : souffle d'air">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=1">
+<link rel="icon" href="favicon.ico?v=1" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
+<meta name="theme-color" content="#7da32f">
+<link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
+<link rel="describedby" type="application/json" href="b27-outil.json">
+<link rel="stylesheet" href="src/style.css?v=1">
+<link rel="stylesheet" href="src/gaines.css?v=1">
+<script>try{var t=localStorage.getItem('calculette_gv_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
+</head>
+<body>
+
+<header>
+  <span class="logo" data-ico="vent" data-ico-taille="20"></span>
+  <div class="titre">
+    <h1>Dimensionnement des gaines de ventilation</h1>
+    <span class="sub">Sections, vitesses et pertes de charge des réseaux d'air, selon l'annexe A du NF DTU 68.3 P1-1-1 (juin 2013)</span>
+  </div>
+  <span class="espace"></span>
+  <div class="actions noprint">
+    <button type="button" class="btn sec" id="bOuvrir" data-ico="ouvrir" title="Ouvrir un réseau enregistré (.json)">Ouvrir</button>
+    <button type="button" class="btn sec" id="bEnregistrer" data-ico="telecharger" title="Enregistrer le réseau dans un fichier .json">Enregistrer</button>
+    <button type="button" class="btn sec" id="btnSynthese" data-ico="copier" title="Synthèse en texte, à coller dans un mail ou une note">Synthèse</button>
+    <button type="button" class="btn sec" id="bNote" data-ico="imprimante" title="Ouvrir la note de calcul à la charte B27, à enregistrer en PDF">Note de calcul</button>
+    <input type="file" id="fichier" accept=".json,application/json" hidden>
+    <button type="button" class="bouton-icone" id="btnTheme" aria-label="Changer de thème"></button>
+    <button type="button" class="bouton-icone" id="btnApropos" data-ico="engrenage" aria-label="À propos et sources" title="À propos de l'outil"></button>
+  </div>
+  <nav class="onglets noprint" role="tablist" aria-label="Parties du calcul">
+    <button type="button" role="tab" id="tab-projet" data-onglet="projet" aria-controls="onglet-projet" data-ico="dossier">Projet et hypothèses</button>
+    <button type="button" role="tab" id="tab-reseau" data-onglet="reseau" aria-controls="onglet-reseau" data-ico="reseau">Synoptique</button>
+    <button type="button" role="tab" id="tab-resultats" data-onglet="resultats" aria-controls="onglet-resultats" data-ico="tableau">Résultats</button>
+    <span class="espace"></span>
+    <div class="resume" id="resume" aria-live="polite"></div>
+  </nav>
+</header>
+
+<div id="popAide" popover="auto" role="tooltip"></div>
+
+<dialog id="dlgApropos" class="modale noprint" aria-labelledby="dlgAproposTitre">
+  <div class="modale-tete">
+    <h2 id="dlgAproposTitre" data-ico="engrenage" data-ico-taille="15">À propos de l'outil</h2>
+    <span class="espace"></span>
+    <button type="button" class="bouton-icone" id="btnAproposFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps" id="aproposCorps"></div>
+</dialog>
+
+<dialog id="dlgSynthese" class="modale noprint" aria-labelledby="dlgSyntheseTitre">
+  <div class="modale-tete">
+    <h2 id="dlgSyntheseTitre" data-ico="copier" data-ico-taille="15">Synthèse du calcul</h2>
+    <span class="espace"></span>
+    <button type="button" class="btn petit" id="btnCopier" data-ico="copier">Copier</button>
+    <button type="button" class="bouton-icone" id="btnSyntheseFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps">
+    <textarea class="synthese" id="txtSynthese" readonly aria-label="Synthèse du calcul"></textarea>
+    <p class="hint">Texte brut, à coller dans un mail ou une note. Les valeurs suivent les saisies en cours.</p>
+  </div>
+</dialog>
+
+<dialog id="dlgDebit" class="modale noprint" aria-labelledby="dlgDebitTitre">
+  <div class="modale-tete">
+    <h2 id="dlgDebitTitre" data-ico="vent" data-ico-taille="15">Débit réglementaire de <span id="debitCible"></span></h2>
+    <span class="espace"></span>
+    <button type="button" class="bouton-icone" id="btnDebitFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps" id="debitCorps"></div>
+</dialog>
+
+<main class="wrap">
+
+  <!-- ===================== Projet et hypothèses ===================== -->
+  <section class="onglet" id="onglet-projet" data-onglet="projet" role="tabpanel" aria-labelledby="tab-projet">
+    <div class="grille">
+      <div>
+        <div class="panel">
+          <h2 data-ico="dossier">Projet<span class="droite"><button type="button" class="btn sec petit" id="bExemple" data-ico="ampoule" title="Charger une CTA de bureaux d'exemple">Exemple</button><button type="button" class="btn sec petit" id="bNouveau" data-ico="nouveau">Nouveau</button></span></h2>
+          <div class="body" id="formAffaire"></div>
+        </div>
+        <div class="panel">
+          <h2 data-ico="imprimante">Cartouche de la note de calcul</h2>
+          <div class="body">
+            <div id="formNote"></div>
+            <p class="hint">La note s'ouvre dans un nouvel onglet, à la charte B27 : page de garde, suivi des révisions, sommaire, synoptique et résultats. Ctrl + P pour l'enregistrer en PDF.</p>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="panel">
+          <h2 data-ico="reglages">Hypothèses de calcul</h2>
+          <div class="body">
+            <div class="grid2">
+              <div class="fld"><label for="pUsage" data-aide="usage">Bâtiment</label>
+                <select id="pUsage"><option value="habitation">Habitation (NF DTU 68.3)</option><option value="tertiaire">Tertiaire et autres usages</option></select></div>
+              <div class="fld"><label for="pCritere" data-aide="critere">Critère de dimensionnement</label>
+                <select id="pCritere"><option value="abaque">Débit admis par section (ancien standard)</option><option value="vitesse">Vitesse maximale</option><option value="perte">Perte linéique visée</option></select></div>
+              <div class="fld" id="fAmbiance"><label for="pAmbiance" data-aide="ambiance">Ambiance des locaux</label>
+                <select id="pAmbiance"><option value="nr30">NR 30 (ISO 30)</option><option value="nr40">NR 40 (ISO 40)</option><option value="industriel">Industriel</option></select></div>
+              <div class="fld" id="fPerte"><label for="pPerte" data-aide="perte">Perte linéique visée</label><div class="ligne"><input id="pPerte" type="number" step="0.1" min="0.1"><span class="unite">Pa/m</span></div></div>
+              <div class="pleine" id="fVitesses"></div>
+              <p class="hint pleine" id="aideCritere" style="margin:0"></p>
+            </div>
+            <hr class="sep">
+            <div class="grid3">
+              <div class="fld"><label for="pForme" data-aide="forme">Forme par défaut</label>
+                <select id="pForme"><option value="circulaire">Circulaire</option><option value="rectangulaire">Rectangulaire</option><option value="oblong">Oblong</option></select></div>
+              <div class="fld"><label for="pRectangle" data-aide="rectangle">Section choisie</label>
+                <select id="pRectangle"><option value="compacte">La plus compacte</option><option value="plate">La plus plate admise</option></select></div>
+              <div class="fld"><label for="pHauteur" data-aide="hauteur">Hauteur disponible</label><div class="ligne"><input id="pHauteur" type="number" step="10" min="0" placeholder="sans limite"><span class="unite">mm</span></div></div>
+              <div class="fld"><label for="pMateriau" data-aide="materiau">Conduits</label>
+                <select id="pMateriau"><option value="lisse">Tôle spiralée, agrafée ou lisse</option><option value="beton">Béton</option></select></div>
+              <div class="fld"><label for="pRayon" data-aide="rayon">Coudes</label><select id="pRayon"></select></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <h2 data-ico="ventilateur">Fuites et ventilateurs</h2>
+          <div class="body">
+            <div class="grid3">
+              <div class="fld"><label for="pEtancheite" data-aide="etancheite">Classe d'étanchéité</label><select id="pEtancheite"></select></div>
+              <div class="fld"><label for="pNiveau" data-aide="niveau">Pertes des composants</label>
+                <select id="pNiveau"><option value="faible">Faibles</option><option value="normale">Normales</option><option value="importante">Importantes</option></select></div>
+              <div class="fld"><label for="pRendement" data-aide="rendement">Rendement global</label><div class="ligne"><input id="pRendement" type="number" step="0.05" min="0.05" max="1"><span class="unite">-</span></div></div>
+            </div>
+            <p class="hint">Les pertes par défaut des bouches, prises d'air et rejets suivent le tableau 11 du FD CEN/TR 16798-4 ; une valeur du fabricant se saisit sur chaque bouche. Les composants de chaque ventilateur (filtres, batteries, récupérateur) se règlent en le sélectionnant sur le synoptique.</p>
+          </div>
+        </div>
+        <div class="panel">
+          <h2 data-ico="couches">Niveaux<span class="droite"><button type="button" class="btn sec petit" id="bAjoutEtage" data-ico="plus">Niveau</button><button type="button" class="btn sec petit" id="bRetireEtage" data-ico="moins">Niveau</button></span></h2>
+          <div class="body">
+            <table class="etages"><thead><tr><th>Niveau</th><th>Altitude (m)</th></tr></thead><tbody id="listeEtages"></tbody></table>
+            <p class="hint">Altitude du plancher. Un élément posé dans une bande du synoptique prend ce niveau ; un tronçon qui change de niveau est une colonne.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== Synoptique ===================== -->
+  <section class="onglet" id="onglet-reseau" data-onglet="reseau" role="tabpanel" aria-labelledby="tab-reseau" hidden>
+    <div class="grille synoptique">
+      <div>
+        <div class="panel">
+          <h2 data-ico="reseau">Synoptique du réseau<span class="droite"><button type="button" class="btn sec petit" id="bCadrer" data-ico="cadrer" title="Voir tout le réseau">Cadrer</button></span></h2>
+          <div class="body">
+            <div class="outils">
+              <div class="segments" role="group" aria-label="Outil">
+                <button type="button" data-outil="selection" aria-pressed="true" title="Sélectionner, déplacer un nœud avec ce qu'il alimente (touche Échap)">Sélection</button>
+                <button type="button" data-outil="tracer" title="Tracer des traits droits, horizontaux ou verticaux, de nœud en nœud">Tracer</button>
+              </div>
+              <button type="button" class="btn sec petit" data-action="inserer" data-ico="plus" title="Pose un nœud au milieu du tronçon sélectionné">Nœud sur le tronçon</button>
+              <button type="button" class="btn sec petit" data-action="seul" data-ico="plus" title="Transforme le nœud en bout de ligne sélectionné en bouche, prise d'air neuf ou rejet">En bouche</button>
+              <button type="button" class="btn sec petit" data-action="compteur" data-ico="plus" title="Ajoute un ventilateur : une autre CTA ou un autre caisson">Ventilateur</button>
+              <label class="affichage">Couleurs <select id="affichage" aria-label="Couleurs du synoptique">
+                <option value="reseau">Réseau</option><option value="critique">Circuit défavorisé</option><option value="section">Section</option><option value="vitesse">Vitesse</option><option value="perte">Perte linéique</option>
+              </select></label>
+              <span class="aide" id="aideMode"></span>
+            </div>
+            <svg id="synoptique" aria-label="Synoptique du réseau d'air"></svg>
+            <div class="legende-syn" id="legendeSyn"></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="panel">
+          <h2 data-ico="curseur">Sélection</h2>
+          <div class="body" id="panneau"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== Résultats ===================== -->
+  <section class="onglet" id="onglet-resultats" data-onglet="resultats" role="tabpanel" aria-labelledby="tab-resultats" hidden>
+    <div class="panel">
+      <h2 data-ico="succes">Synthèse</h2>
+      <div class="body">
+        <div class="chiffres" id="chiffres"></div>
+        <ul class="alertes" id="alertes"></ul>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 data-ico="ventilateur">Ventilateurs</h2>
+      <div class="body"><div class="tableau"><table class="res" id="tabVentil"></table></div><p class="hint" id="aideVentil"></p></div>
+    </div>
+    <div class="panel">
+      <h2 data-ico="jauge">Circuits les plus défavorisés<span class="droite"><button type="button" class="btn sec petit" id="bVoirCritique" data-ico="reseau">Voir sur le synoptique</button></span></h2>
+      <div class="body" id="bilan"></div>
+    </div>
+    <div class="panel">
+      <h2 data-ico="tuyau">Tronçons</h2>
+      <div class="body"><div class="tableau"><table class="res" id="tabTroncons"></table></div></div>
+    </div>
+    <div class="panel">
+      <h2 data-ico="vent">Bouches et équilibrage</h2>
+      <div class="body"><div class="tableau"><table class="res" id="tabBouches"></table></div></div>
+    </div>
+    <div class="panel">
+      <h2 data-ico="regle">Métré des gaines</h2>
+      <div class="body"><div class="tableau"><table class="res" id="tabMetre"></table></div>
+        <ul class="hyp" id="hypotheses"></ul></div>
+    </div>
+  </section>
+</main>
+
+<footer class="pied">
+  <div>Outil d'aide au dimensionnement à usage professionnel, qui ne remplace pas le jugement de l'ingénieur. Le NF DTU 68.3 P1-1-1 vise les installations de ventilation des bâtiments d'habitation ; ailleurs, sa méthode est reprise hors de son domaine. Le désenfumage relève d'un autre outil. Méthode et sources : rouage en haut à droite.</div>
+  <div class="noprint">Tout le calcul se fait dans le navigateur : rien n'est envoyé ni conservé ailleurs, hormis le dernier réseau et le choix du thème, gardés dans ce navigateur.</div>
+  <div class="noprint">Pilotable par une IA (calcul, contrôle et note) : <a href="llms.txt">llms.txt</a>.</div>
+</footer>
+
+<script src="src/charte.js?v=1"></script>
+<script src="src/donnees.js?v=1"></script>
+<script src="src/singularites.js?v=1"></script>
+<script src="src/aeraulique.js?v=1"></script>
+<script src="src/api_ia.js?v=1"></script>
+<script src="src/synoptique.js?v=1"></script>
+<script src="src/charte_b27.js?v=1"></script>
+<script src="src/note_b27.js?v=1"></script>
+<script src="src/gaines.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,526 @@
+{
+ "format": "carte-projet 1",
+ "titre": "Calculette Gaines de ventilation : le parcours de l'utilisateur",
+ "sous_titre": [
+  "Version 1, validée le 2026-11-29",
+  "Vision de docs/cahier-des-charges.md ; décisions de Marius du 2026-11-29. Version 1 codée et vérifiée dans l'application le 2026-11-29."
+ ],
+ "titre_pos": [
+  40.0,
+  25.0
+ ],
+ "legende": {
+  "x": 1080.0,
+  "y": 20.0,
+  "l": 700.0,
+  "h": 100.0
+ },
+ "zones": [
+  {
+   "id": "z1",
+   "titre": "Saisie : hypothèses et synoptique",
+   "x": 40.0,
+   "y": 140.0,
+   "l": 1740.0,
+   "h": 300.0
+  },
+  {
+   "id": "z2",
+   "titre": "Calcul : NF DTU 68.3 P1-1-1, annexe A",
+   "x": 40.0,
+   "y": 480.0,
+   "l": 1740.0,
+   "h": 300.0
+  },
+  {
+   "id": "z3",
+   "titre": "Ce que l'outil rend",
+   "x": 40.0,
+   "y": 820.0,
+   "l": 1740.0,
+   "h": 180.0
+  },
+  {
+   "id": "zp",
+   "titre": "Mis de côté pour l'instant",
+   "x": 40.0,
+   "y": 1040.0,
+   "l": 880.0,
+   "h": 200.0
+  },
+  {
+   "id": "zq",
+   "titre": "Décisions du 2026-11-29",
+   "x": 960.0,
+   "y": 1040.0,
+   "l": 820.0,
+   "h": 200.0
+  }
+ ],
+ "tuiles": [
+  {
+   "id": "e0",
+   "x": 80.0,
+   "y": 200.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "hors_app",
+   "titre": "Plans et programme",
+   "texte": [
+    "réseaux, débits par local, CTA ou caisson"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e1",
+   "x": 380.0,
+   "y": 200.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Projet et hypothèses",
+   "texte": [
+    "usage, critère de dimensionnement, ambiance, forme, matériau, étanchéité"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e2",
+   "x": 680.0,
+   "y": 200.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Systèmes et ventilateurs",
+   "texte": [
+    "CTA, caissons d'extraction et d'insufflation ; AN, soufflage, reprise, rejet"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e4",
+   "x": 980.0,
+   "y": 200.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Bouches et débits",
+   "texte": [
+    "débit saisi ou aide réglementaire (1982, Code du travail), perte de la bouche"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e5",
+   "x": 1280.0,
+   "y": 200.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Tronçons et accessoires",
+   "texte": [
+    "longueur, forme (circulaire, rectangulaire, oblong, flexible), hauteur maxi, coudes, accessoires"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e3",
+   "x": 680.0,
+   "y": 320.0,
+   "l": 840.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Synoptique de saisie",
+   "texte": [
+    "repris de la Calculette Eau froide : niveaux, tracé à angle droit, couleurs par réseau ; plusieurs systèmes par fichier"
+   ],
+   "note": ""
+  },
+  {
+   "id": "c1",
+   "x": 80.0,
+   "y": 540.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Débits cumulés",
+   "texte": [
+    "somme des bouches, débit de fuite selon la classe d'étanchéité"
+   ],
+   "note": ""
+  },
+  {
+   "id": "c2",
+   "x": 380.0,
+   "y": 540.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Sections",
+   "texte": [
+    "NF EN 1506 et 1505 ; tableaux NR 30, NR 40, industriel par défaut"
+   ],
+   "note": ""
+  },
+  {
+   "id": "c3",
+   "x": 680.0,
+   "y": 540.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Pertes de charge",
+   "texte": [
+    "DTU A.2 en logement, Colebrook calé ailleurs ; singulières A.3"
+   ],
+   "note": ""
+  },
+  {
+   "id": "c4",
+   "x": 980.0,
+   "y": 540.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Circuit défavorisé",
+   "texte": [
+    "par réseau, excédent à équilibrer par bouche"
+   ],
+   "note": ""
+  },
+  {
+   "id": "c5",
+   "x": 1280.0,
+   "y": 540.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Ventilateur",
+   "texte": [
+    "pression externe et totale, puissance absorbée, classe SFP"
+   ],
+   "note": ""
+  },
+  {
+   "id": "c7",
+   "x": 980.0,
+   "y": 660.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "a_faire",
+   "titre": "VMC collective",
+   "texte": [
+    "NF DTU 68.3 P1-1-2 : foisonnement, fuites, tirage, pression des bouches"
+   ],
+   "note": "version 2"
+  },
+  {
+   "id": "c6",
+   "x": 1280.0,
+   "y": 660.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Alertes",
+   "texte": [
+    "vitesse (§ 5.2), hauteur, rapport de côtés, accessoire sans perte, hors domaine"
+   ],
+   "note": ""
+  },
+  {
+   "id": "s0",
+   "x": 80.0,
+   "y": 880.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "hors_app",
+   "titre": "Hub B27",
+   "texte": [
+    "tuile réservée : Dimensionnement Gaine de ventilation"
+   ],
+   "note": ""
+  },
+  {
+   "id": "s1",
+   "x": 380.0,
+   "y": 880.0,
+   "l": 300.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Pilotage par une IA",
+   "texte": [
+    "convention b27-outil 1 : window.B27, WebMCP, llms.txt, serveur MCP"
+   ],
+   "note": ""
+  },
+  {
+   "id": "s2",
+   "x": 1280.0,
+   "y": 880.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Métré des gaines",
+   "texte": [
+    "ml de circulaire, m2 de rectangulaire par section, pour le DPGF"
+   ],
+   "note": ""
+  },
+  {
+   "id": "s3",
+   "x": 1540.0,
+   "y": 880.0,
+   "l": 230.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Note de calcul",
+   "texte": [
+    "charte B27, synoptique, sources, PDF par le navigateur"
+   ],
+   "note": ""
+  },
+  {
+   "id": "p1",
+   "x": 80.0,
+   "y": 1100.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "de_cote",
+   "titre": "Désenfumage",
+   "texte": [
+    "calculette dédiée du Hub, IT 246"
+   ],
+   "note": ""
+  },
+  {
+   "id": "p2",
+   "x": 380.0,
+   "y": 1100.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "de_cote",
+   "titre": "Acoustique et isolation",
+   "texte": [
+    "atténuation, niveau sonore, condensation : vitesses seules"
+   ],
+   "note": ""
+  },
+  {
+   "id": "p3",
+   "x": 660.0,
+   "y": 1100.0,
+   "l": 240.0,
+   "h": 80.0,
+   "etat": "de_cote",
+   "titre": "Lien avec Plenum",
+   "texte": [
+    "même méthode, format de réseau commun plus tard"
+   ],
+   "note": ""
+  }
+ ],
+ "textes": [
+  {
+   "id": "q1",
+   "x": 985.0,
+   "y": 1085.0,
+   "l": 770.0,
+   "h": 140.0,
+   "lignes": [
+    "1. Réseau générique (tertiaire et logement) d'abord ; VMC collective en version 2.",
+    "2. Pertes linéaires : DTU en logement, Colebrook ailleurs, rugosité calée sur le DTU.",
+    "3. Critère par défaut hors logement : tableaux de l'ancien standard (NR 30, NR 40).",
+    "4. Formes : circulaire, rectangulaire, oblong, flexible.",
+    "5. Débits saisis, avec une aide réglementaire.",
+    "6. Options : métré, débit de fuite, puissance du ventilateur.",
+    "7. Pas d'affaire de référence : réseaux d'essai recalculés à part.",
+    "Carte et id validés par Marius le 2026-11-29."
+   ],
+   "italique": false
+  }
+ ],
+ "liens": [
+  {
+   "de": "e0",
+   "vers": "e1",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e1",
+   "vers": "e2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e2",
+   "vers": "e4",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e4",
+   "vers": "e5",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e3",
+   "vers": "e2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e3",
+   "vers": "e4",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e3",
+   "vers": "e5",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e0",
+   "vers": "e3",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     200.0,
+     360.0
+    ]
+   ]
+  },
+  {
+   "de": "e3",
+   "vers": "c1",
+   "libelle": "réseau saisi",
+   "pointille": false,
+   "points": [
+    [
+     1100.0,
+     460.0
+    ],
+    [
+     200.0,
+     460.0
+    ]
+   ]
+  },
+  {
+   "de": "c1",
+   "vers": "c2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "c2",
+   "vers": "c3",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "c3",
+   "vers": "c4",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "c4",
+   "vers": "c5",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "c4",
+   "vers": "c7",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "c7",
+   "vers": "c6",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "c5",
+   "vers": "c6",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "c5",
+   "vers": "s3",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     1720.0,
+     580.0
+    ]
+   ]
+  },
+  {
+   "de": "c6",
+   "vers": "s3",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     1620.0,
+     700.0
+    ]
+   ]
+  },
+  {
+   "de": "c2",
+   "vers": "s2",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     500.0,
+     800.0
+    ],
+    [
+     1400.0,
+     800.0
+    ]
+   ]
+  },
+  {
+   "de": "s1",
+   "vers": "s3",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     530.0,
+     990.0
+    ],
+    [
+     1655.0,
+     990.0
+    ]
+   ]
+  }
+ ]
+}

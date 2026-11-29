@@ -1,0 +1,389 @@
+/* Calculette Gaines de ventilation : pilotage par une IA, selon la convention commune des
+   calculettes B27 "b27-outil 1" (prototypée sur la Calculette Eau froide, docs/pilotage-ia.md de
+   ce projet-là). Ce fichier décrit les outils (nom, rôle, schéma JSON des entrées), complète un
+   réseau saisi par un agent (valeurs par défaut), lance le moteur et rend un résumé fait pour être
+   lu par un agent : conformité, valeurs clés en unités explicites, alertes qui citent le texte de
+   référence, hypothèses. Il sert aussi la page (valeurs par défaut des composants, exemple, aide au
+   débit réglementaire).
+   Aucune dépendance, aucun accès au DOM : le même fichier sert à la page (window.B27_IA, exposé en
+   window.B27 et en outils WebMCP), au serveur MCP (src/mcp_serveur.js), à la description publiée
+   (b27-outil.json) et aux tests (Node). */
+(function (racine) {
+  "use strict";
+  const enNode = typeof module !== "undefined" && module.exports;
+  const charge = (fichier, global) => { if (racine && racine[global]) return racine[global]; try { return enNode ? require(fichier) : null; } catch (e) { return null; } };
+  const A = charge("./aeraulique.js", "AERAU");
+  const DON = charge("./donnees.js", "DONNEES_GV");
+
+  const CONVENTION = "b27-outil 1";
+  const OUTIL = {
+    id: "calculette-gaines-ventilation",
+    nom: "Calculette Gaines de ventilation",
+    version: "1",
+    url: "https://mamalric.github.io/calculette-gaines-ventilation/",
+    description: "Dimensionnement des gaines des réseaux d'air (CTA, caissons d'extraction ou d'insufflation, bouches, prises d'air neuf, rejets) : sections proposées ou contrôlées (NF EN 1506, NF EN 1505, oblongs), vitesses, pertes de charge linéaires et singulières selon l'annexe A du NF DTU 68.3 P1-1-1 (juin 2013), circuit le plus défavorisé, pression, puissance et classe SFP de chaque ventilateur (NF EN 16798-3), fuites par classe d'étanchéité, métré.",
+    avertissement: "Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le jugement de l'ingénieur, qui vérifie les hypothèses et signe la note."
+  };
+  const arr = (x, d = 3) => x == null || !isFinite(x) ? null : Math.round(x * Math.pow(10, d)) / Math.pow(10, d);
+  const copie = x => JSON.parse(JSON.stringify(x == null ? {} : x));
+
+  /* ------------------------------------------------------------------ composants par défaut */
+  // FD CEN/TR 16798-4 (octobre 2017), tableau 11 : pertes de charge types, au niveau choisi
+  function composantsDefaut(appareil, niveau) {
+    const C = DON.COMPOSANTS, n = niveau || "normale";
+    const c = (cle, cote, nom) => ({ nom: nom || C[cle].nom, cote, pa: C[cle].pa[n], ref: cle });
+    if (appareil === "caisson") return [];
+    if (appareil === "insufflation") return [c("filtre_f7", "soufflage"), c("batterie_chaude", "soufflage")];
+    return [c("filtre_f7", "soufflage", "Filtre F7, air neuf"), c("recuperateur_h2", "soufflage", "Récupérateur de chaleur, côté air neuf"), c("batterie_chaude", "soufflage"), c("batterie_froide", "soufflage"),
+      c("filtre_f7", "extraction", "Filtre, air repris"), c("recuperateur_h2", "extraction", "Récupérateur de chaleur, côté air repris")];
+  }
+
+  /* ------------------------------------------------------------------ schéma du réseau */
+  const ENUM_RESEAU = Object.keys(A.RESEAUX), ENUM_APPAREIL = Object.keys(A.APPAREILS);
+  function schema() {
+    return {
+      type: "object",
+      description: "Réseau d'air ramifié (arbre) : un ou plusieurs ventilateurs (type source), des nœuds de dérivation, des bouches (type groupe : bouches de soufflage, de reprise ou d'extraction, prises d'air neuf, rejets) et les tronçons qui les relient. Chaque tronçon qui part d'un ventilateur porte son réseau (soufflage, reprise, extraction, air_neuf, rejet) ; les tronçons en aval en héritent. Les coordonnées x et y sont facultatives : la page dispose le synoptique elle-même.",
+      required: ["noeuds", "troncons"],
+      properties: {
+        projet: { type: "string", description: "Nom de l'affaire." },
+        parametres: {
+          type: "object",
+          properties: {
+            usage: { type: "string", enum: ["habitation", "tertiaire"], default: "tertiaire", description: "habitation : domaine du NF DTU 68.3 P1-1-1 (vitesses du § 5.2 contrôlées, pertes linéaires du § A.2.1) ; tertiaire : méthode reprise hors domaine, Colebrook-White calé sur le DTU." },
+            critere: { type: "string", enum: ["abaque", "vitesse", "perte"], default: "abaque", description: "Critère de dimensionnement : abaque (débit admis par section, ancien standard de l'équipe, selon ambiance), vitesse (vitesses maximales), perte (perte linéique visée)." },
+            ambiance: { type: "string", enum: ["nr30", "nr40", "industriel"], default: "nr30", description: "Ambiance des locaux pour le critère abaque (courbes NR 30, NR 40, ou industriel)." },
+            perteCible: { type: "number", default: 1, description: "Perte linéique visée en Pa/m (critère perte)." },
+            vitesses: { type: "object", description: "Vitesses maximales en m/s hors logement (critère vitesse) : principal, colonne, terminal. En logement, celles du NF DTU 68.3 P1-1-1 § 5.2 s'appliquent (6, 5, 4 m/s).", properties: { principal: { type: "number" }, colonne: { type: "number" }, terminal: { type: "number" } } },
+            forme: { type: "string", enum: ["circulaire", "rectangulaire", "oblong"], default: "circulaire", description: "Forme par défaut des gaines." },
+            rectangle: { type: "string", enum: ["compacte", "plate"], default: "compacte", description: "Rectangulaire ou oblong : section la plus compacte, ou la plus plate admise." },
+            hauteurMax: { type: "number", default: 0, description: "Hauteur disponible en mm (0 : sans limite)." },
+            materiau: { type: "string", enum: ["lisse", "beton"], default: "lisse", description: "Conduits : tôle ou lisses (k = 3e6), béton (k = 5e6), NF DTU 68.3 P1-1-1 § A.2.1." },
+            rayon: { type: "string", default: "standard", description: "Géométrie des coudes (voir gaines_catalogue, rayons)." },
+            etancheite: { type: ["string", "null"], default: null, description: "Classe d'étanchéité des réseaux (voir gaines_catalogue) ; null : fuites non comptées." },
+            niveauComposants: { type: "string", enum: ["faible", "normale", "importante"], default: "normale", description: "Niveau des pertes par défaut des bouches et composants (FD CEN/TR 16798-4, tableau 11)." },
+            rendement: { type: "number", default: 0.5, description: "Rendement global par défaut des ventilateurs (puissance absorbée)." },
+            etages: { type: "array", description: "Niveaux du bas vers le haut, altitude du plancher en m.", items: { type: "object", required: ["nom", "altitude"], properties: { nom: { type: "string" }, altitude: { type: "number" } } } }
+          }
+        },
+        noeuds: {
+          type: "array",
+          items: {
+            type: "object", required: ["id", "type"],
+            properties: {
+              id: { type: "string" }, nom: { type: "string" },
+              type: { type: "string", enum: ["source", "noeud", "groupe"], description: "source : ventilateur ; noeud : dérivation ou coude ; groupe : bouche, prise d'air neuf ou rejet (extrémité)." },
+              appareil: { type: "string", enum: ENUM_APPAREIL, description: "Ventilateur : cta (double flux), caisson (extraction simple flux), insufflation." },
+              composants: { type: "array", description: "Ventilateur : composants internes { nom, cote (soufflage ou extraction), pa }. Absent : valeurs par défaut du tableau 11 du FD CEN/TR 16798-4.", items: { type: "object", properties: { nom: { type: "string" }, cote: { type: "string", enum: ["soufflage", "extraction"] }, pa: { type: "number" } } } },
+              rendement: { type: "number", description: "Ventilateur : rendement global." },
+              debit: { type: "number", description: "Bouche : débit en m3/h. Prise d'air neuf ou rejet : facultatif (par défaut le débit du côté du ventilateur)." },
+              nombre: { type: "integer", minimum: 1, description: "Bouche : nombre de bouches identiques." },
+              perte: { type: "number", description: "Bouche : perte propre en Pa (fabricant). Absente : tableau 11 du FD CEN/TR 16798-4." },
+              rejetVertical: { type: "boolean", description: "Rejet en logement : false si le jet ne peut pas être dirigé vers le haut (+20 Pa, NF DTU 68.3 P1-1-1 § 5.1.11)." },
+              logement: { type: "boolean", description: "Nœud en logement : entrée de logement, l'aval est la partie individuelle (4 m/s)." },
+              etage: { type: "integer", minimum: 0, description: "Indice du niveau dans parametres.etages." },
+              hauteur: { type: "number", description: "Hauteur au-dessus du plancher, m." },
+              x: { type: "number" }, y: { type: "number" }
+            }
+          }
+        },
+        troncons: {
+          type: "array",
+          items: {
+            type: "object", required: ["id", "de", "vers"],
+            properties: {
+              id: { type: "string" }, de: { type: "string", description: "Nœud côté ventilateur." }, vers: { type: "string" },
+              longueur: { type: "number", description: "Longueur développée en m." },
+              reseau: { type: "string", enum: ENUM_RESEAU, description: "Sur un tronçon qui part du ventilateur seulement." },
+              forme: { type: "string", enum: ["circulaire", "rectangulaire", "oblong", "flexible"] },
+              d: { type: "number", description: "Diamètre imposé, mm." }, l: { type: "number", description: "Largeur imposée, mm." }, h: { type: "number", description: "Hauteur imposée, mm." },
+              hauteurMax: { type: "number", description: "Hauteur disponible sur ce tronçon, mm." },
+              ambiance: { type: "string", enum: ["nr30", "nr40", "industriel"] },
+              coudes90: { type: "integer", minimum: 0 }, coudes45: { type: "integer", minimum: 0 },
+              branche: { type: "string", enum: ["direct", "derivation"], description: "Té à l'origine du tronçon : passage direct ou dérivation. Déduit du synoptique quand les nœuds ont des coordonnées ; sans coordonnées : la valeur saisie (si une branche du nœud en porte une, les autres sont des dérivations), sinon la branche de plus fort débit est le passage direct." },
+              accessoires: { type: "array", items: { type: "object", properties: { nom: { type: "string" }, pa: { type: "number", description: "Perte en Pa (fabricant)." }, zeta: { type: "number" } } } }
+            }
+          }
+        }
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------ complétion */
+  function completer(entree) {
+    const r = copie(entree), ajouts = [], erreurs = [];
+    r.parametres = Object.assign(copie(A.PARAMETRES_DEFAUT), r.parametres || {});
+    for (const k of Object.keys(A.PARAMETRES_DEFAUT)) if (!entree.parametres || entree.parametres[k] === undefined) ajouts.push(`parametres.${k} = ${JSON.stringify(A.PARAMETRES_DEFAUT[k])} (défaut)`);
+    if (!Array.isArray(r.parametres.etages) || !r.parametres.etages.length) { r.parametres.etages = [{ nom: "RDC", altitude: 0 }]; ajouts.push("parametres.etages = RDC à 0 m (défaut)"); }
+    const verif = (val, liste, nom) => { if (val != null && !liste.includes(val)) erreurs.push(`${nom} : ${JSON.stringify(val)} inconnu ; valeurs admises : ${liste.join(", ")}.`); };
+    const p = r.parametres;
+    verif(p.usage, ["habitation", "tertiaire"], "parametres.usage"); verif(p.critere, ["abaque", "vitesse", "perte"], "parametres.critere");
+    verif(p.ambiance, ["nr30", "nr40", "industriel"], "parametres.ambiance"); verif(p.forme, ["circulaire", "rectangulaire", "oblong"], "parametres.forme");
+    verif(p.materiau, Object.keys(DON.K_DTU).filter(k => k !== "flexible"), "parametres.materiau");
+    if (p.etancheite != null) verif(p.etancheite, Object.keys(DON.ETANCHEITE.classes), "parametres.etancheite");
+    r.noeuds = Array.isArray(r.noeuds) ? r.noeuds : []; r.troncons = Array.isArray(r.troncons) ? r.troncons : [];
+    const ids = new Set();
+    for (const n of r.noeuds) {
+      if (!n.id) { erreurs.push("Un nœud sans id."); continue; }
+      if (ids.has(n.id)) erreurs.push(`Nœud ${n.id} en double.`); ids.add(n.id);
+      verif(n.type, ["source", "noeud", "groupe"], `noeuds[${n.id}].type`);
+      if (n.etage == null) n.etage = 0;
+      if (n.hauteur == null) n.hauteur = 0;
+      if (n.type === "source") {
+        if (!n.appareil) { n.appareil = "cta"; ajouts.push(`${n.id}.appareil = cta (défaut)`); }
+        verif(n.appareil, ENUM_APPAREIL, `noeuds[${n.id}].appareil`);
+        if (!Array.isArray(n.composants)) { n.composants = composantsDefaut(n.appareil, p.niveauComposants); ajouts.push(`${n.id}.composants : valeurs du FD CEN/TR 16798-4 tableau 11 (${n.composants.map(c => c.nom + " " + c.pa + " Pa").join(", ") || "aucun"})`); }
+        if (!n.nom) n.nom = n.id;
+      }
+      if (n.type === "groupe") n.seul = true;
+    }
+    const tids = new Set();
+    for (const t of r.troncons) {
+      if (!t.id) { erreurs.push("Un tronçon sans id."); continue; }
+      if (tids.has(t.id)) erreurs.push(`Tronçon ${t.id} en double.`); tids.add(t.id);
+      if (!ids.has(t.de)) erreurs.push(`Tronçon ${t.id} : nœud de départ ${t.de} inconnu.`);
+      if (!ids.has(t.vers)) erreurs.push(`Tronçon ${t.id} : nœud d'arrivée ${t.vers} inconnu.`);
+      if (t.longueur == null) { t.longueur = 5; ajouts.push(`${t.id}.longueur = 5 m (défaut)`); }
+      if (t.reseau != null) verif(t.reseau, ENUM_RESEAU, `troncons[${t.id}].reseau`);
+      if (t.forme != null) verif(t.forme, ["circulaire", "rectangulaire", "oblong", "flexible"], `troncons[${t.id}].forme`);
+      const a = r.noeuds.find(n => n.id === t.de);
+      if (a && a.type === "source" && !t.reseau) {
+        const deja = new Set(r.troncons.filter(u => u.de === a.id && u.reseau).map(u => u.reseau));
+        const ordre = { cta: ["soufflage", "reprise", "air_neuf", "rejet"], caisson: ["extraction", "rejet"], insufflation: ["air_neuf", "soufflage"] }[a.appareil] || ["soufflage"];
+        t.reseau = ordre.find(x => !deja.has(x)) || ordre[0];
+        ajouts.push(`${t.id}.reseau = ${t.reseau} (déduit de l'ordre des départs : à vérifier)`);
+      }
+    }
+    return { reseau: r, ajouts, erreurs };
+  }
+
+  /* ------------------------------------------------------------------ résumé pour un agent */
+  function resume(r, res, complement) {
+    const c = complement || { ajouts: [], erreurs: [] };
+    const nom = id => { const n = r.noeuds.find(x => x.id === id); return n ? (n.nom || n.id) : id; };
+    const hautes = res.alertes.filter(a => a.niveau === "haute");
+    const erreurs = [...c.erreurs, ...res.erreurs];
+    const conforme = !erreurs.length && !hautes.length;
+    const ventilateurs = [];
+    for (const s of Object.values(res.systemes)) for (const [cote, x] of Object.entries(s.cotes))
+      ventilateurs.push({ id: s.id, nom: s.nom, appareil: s.appareil, cote, q_m3h: arr(x.q, 1), p_reseaux_pa: arr(x.pReseau, 1), circuits: x.details.map(d => ({ reseau: d.reseau, p_pa: arr(d.p, 1), bouche: nom(d.noeud) })), p_composants_pa: arr(x.pComposants, 1), p_totale_pa: arr(x.pTotale, 1), rendement: x.rendement, puissance_kw: arr(x.puissance != null ? x.puissance / 1000 : null), sfp_w_par_m3s: arr(x.sfp, 0), classe_sfp: x.classeSfp });
+    const verdict = erreurs.length ? `Réseau invalide : ${erreurs[0]}` :
+      (ventilateurs.length ? ventilateurs.map(v => `${v.nom} ${v.cote} ${v.q_m3h} m3/h sous ${v.p_totale_pa} Pa`).join(" ; ") : "Aucun réseau raccordé à un ventilateur") +
+      (hautes.length ? ` ; ${hautes.length} alerte(s) à traiter.` : " ; aucune alerte bloquante.");
+    return {
+      conforme, verdict,
+      methode: { pertes_singulieres: "NF DTU 68.3 P1-1-1 (juin 2013), annexe A", pertes_lineaires: res.methode === "dtu" ? "NF DTU 68.3 P1-1-1 § A.2.1" : `Colebrook-White, rugosité calée sur le § A.2.1 : ${arr(A.CALAGE.eps * 1000, 4)} mm`, critere: r.parametres.critere, usage: r.parametres.usage },
+      ventilateurs,
+      troncons: r.troncons.filter(t => res.troncons[t.id]).map(t => { const x = res.troncons[t.id]; return { id: t.id, de: t.de, vers: t.vers, reseau: x.reseau, q_m3h: arr(x.q, 1), fuite_m3h: arr(x.fuite, 2), section: x.section ? A.libelle(x.section) : null, regle: x.regle, v_ms: arr(x.v, 2), R_pa_par_m: arr(x.R, 3), L_m: x.L, dp_lineaire_pa: arr(x.dpLin, 2), singulieres: x.singulieres.map(z => ({ nom: z.nom, zeta: arr(z.zeta, 3), dp_pa: arr(z.dp, 2) })), dp_pa: arr(x.dp, 2) }; }),
+      bouches: r.noeuds.filter(n => res.noeuds[n.id]).map(n => { const x = res.noeuds[n.id]; return { id: n.id, nom: n.nom || n.id, reseau: x.reseau, q_m3h: arr(x.q, 1), perte_pa: arr(x.perte, 1), p_circuit_pa: arr(x.p, 1), a_equilibrer_pa: arr(x.exces, 1) }; }),
+      metre: res.metre.map(m => ({ section: m.section, forme: m.forme, longueur_m: arr(m.L, 2), surface_m2: arr(m.surface, 2), reseaux: m.reseaux })),
+      fuites: res.fuites ? { classe: res.fuites.classe, total_m3h: arr(res.fuites.total, 2) } : null,
+      alertes: res.alertes.map(a => ({ niveau: a.niveau, texte: a.texte, cible: a.cible })),
+      hypotheses: res.hypotheses,
+      erreurs, completions: c.ajouts
+    };
+  }
+  function calculer(entree) {
+    const c = completer(entree || {});
+    const resultat = A.calculer(c.reseau);
+    return { reseau: c.reseau, resultat, resume: resume(c.reseau, resultat, c) };
+  }
+
+  /* ------------------------------------------------------------------ exemple : CTA de bureaux R+1 */
+  function exemple() {
+    return {
+      projet: "Exemple, bureaux R+1",
+      parametres: { usage: "tertiaire", critere: "abaque", ambiance: "nr30", forme: "circulaire", etages: [{ nom: "RDC", altitude: 0 }, { nom: "R+1", altitude: 3.5 }, { nom: "Terrasse", altitude: 7 }] },
+      noeuds: [
+        { id: "V1", nom: "CTA bureaux", type: "source", appareil: "cta", etage: 2 },
+        { id: "AN", nom: "Prise d'air neuf", type: "groupe", etage: 2 },
+        { id: "RJ", nom: "Rejet", type: "groupe", etage: 2 },
+        { id: "S1", type: "noeud", etage: 2 }, { id: "S2", type: "noeud", etage: 1 }, { id: "S3", type: "noeud", etage: 0 }, { id: "N1", type: "noeud", etage: 1 },
+        { id: "B1", nom: "Bureau 1", type: "groupe", etage: 1, debit: 300 },
+        { id: "B2", nom: "Bureau 2", type: "groupe", etage: 1, debit: 300 },
+        { id: "B3", nom: "Réunion", type: "groupe", etage: 1, debit: 450 },
+        { id: "B4", nom: "Accueil", type: "groupe", etage: 0, debit: 400 },
+        { id: "B5", nom: "Bureau 3", type: "groupe", etage: 0, debit: 300 },
+        { id: "R1", type: "noeud", etage: 2 }, { id: "R2", type: "noeud", etage: 1 }, { id: "R3", type: "noeud", etage: 0 }, { id: "N2", type: "noeud", etage: 1 },
+        { id: "G1", nom: "Reprise bureaux", type: "groupe", etage: 1, debit: 600 },
+        { id: "G2", nom: "Reprise réunion", type: "groupe", etage: 1, debit: 450 },
+        { id: "G3", nom: "Reprise accueil", type: "groupe", etage: 0, debit: 400 },
+        { id: "G4", nom: "Reprise bureau 3", type: "groupe", etage: 0, debit: 300 }
+      ],
+      troncons: [
+        { id: "T1", de: "V1", vers: "S1", reseau: "soufflage", longueur: 6, coudes90: 1 },
+        { id: "T2", de: "S1", vers: "S2", longueur: 3.5, coudes90: 1 },
+        { id: "T3", de: "S2", vers: "S3", longueur: 3.5, coudes90: 1, branche: "direct" },
+        { id: "T4", de: "S2", vers: "B1", longueur: 4 },
+        { id: "T5", de: "S2", vers: "N1", longueur: 6 },
+        { id: "T6", de: "N1", vers: "B2", longueur: 2, coudes90: 1 },
+        { id: "T7", de: "N1", vers: "B3", longueur: 6, coudes90: 1, branche: "direct" },
+        { id: "T8", de: "S3", vers: "B4", longueur: 5, branche: "derivation" },
+        { id: "T9", de: "S3", vers: "B5", longueur: 10, coudes90: 1, branche: "derivation" },
+        { id: "T10", de: "V1", vers: "R1", reseau: "reprise", longueur: 6, coudes90: 1 },
+        { id: "T11", de: "R1", vers: "R2", longueur: 3.5, coudes90: 1 },
+        { id: "T12", de: "R2", vers: "R3", longueur: 3.5, coudes90: 1, branche: "direct" },
+        { id: "T13", de: "R2", vers: "N2", longueur: 4 },
+        { id: "T14", de: "N2", vers: "G1", longueur: 2 },
+        { id: "T15", de: "N2", vers: "G2", longueur: 6, coudes90: 1, branche: "direct" },
+        { id: "T16", de: "R3", vers: "G3", longueur: 5, branche: "derivation" },
+        { id: "T17", de: "R3", vers: "G4", longueur: 9, coudes90: 1, branche: "derivation" },
+        { id: "T18", de: "V1", vers: "AN", reseau: "air_neuf", longueur: 2 },
+        { id: "T19", de: "V1", vers: "RJ", reseau: "rejet", longueur: 2 }
+      ]
+    };
+  }
+
+  /* ------------------------------------------------------------------ catalogue */
+  function catalogue() {
+    const SING = charge("./singularites.js", "SINGULARITES_GV");
+    return {
+      textes_reference: { pertes_de_charge: A.SOURCE, dimensions: "NF EN 1506 (septembre 2007), NF EN 1505 (octobre 1998)", etancheite: DON.ETANCHEITE.source, ventilateurs: DON.SFP.source, composants: DON.COMPOSANTS.source },
+      reseaux: Object.entries(A.RESEAUX).map(([id, x]) => ({ id, nom: x.nom, sens: x.sens === "aller" ? "l'air s'éloigne du ventilateur" : "l'air revient au ventilateur", cote_du_ventilateur: x.cote })),
+      appareils: Object.entries(A.APPAREILS).map(([id, x]) => ({ id, nom: x.nom, composants_par_defaut: composantsDefaut(id, "normale") })),
+      diametres_mm: A.DIAMETRES,
+      rectangles_mm: A.RECT_EN1505.map(s => [s.l, s.h]),
+      oblongs_mm: DON.ANCIEN.circulaire.flatMap(x => (x.oblongs || []).map(o => [o[0], o[1]])),
+      ambiances: Object.entries(A.NOM_AMBIANCE).map(([id, nom]) => ({ id, nom })),
+      vitesses_logement_ms: DON.VITESSES_DTU,
+      classes_etancheite: Object.entries(DON.ETANCHEITE.classes).map(([id, c]) => ({ id, facteur: `${c.K} x p^${DON.ETANCHEITE.exposant} l/(s.m2)` })),
+      classes_sfp: DON.SFP.classes,
+      rayons_coudes: SING ? SING.RAYONS : [],
+      composants_tableau_11: Object.entries(DON.COMPOSANTS).filter(([k]) => k !== "source").map(([id, c]) => ({ id, nom: c.nom, pa: c.pa }))
+    };
+  }
+
+  /* ------------------------------------------------------------------ débit réglementaire */
+  const DEB = DON.DEBITS;
+  function debitReglementaire(o) {
+    o = o || {};
+    if (!DEB) return { ok: false, texte: "Données réglementaires indisponibles." };
+    return DEB.calculer(o);
+  }
+  function formulaireDebit(usage) { return DEB ? DEB.formulaire(usage) : ""; }
+
+  /* ------------------------------------------------------------------ outils */
+  const sansEntree = { type: "object", properties: {}, additionalProperties: false };
+  function outils() {
+    return [
+      { name: "gaines_catalogue", title: "Catalogue des sections, réseaux et classes", lieu: "partout", lecture: true,
+        description: "Rend les réseaux (soufflage, reprise, extraction, air neuf, rejet), les appareils et leurs composants par défaut, les diamètres (NF EN 1506), rectangles (NF EN 1505) et oblongs, les ambiances, les classes d'étanchéité et de puissance spécifique, les géométries de coudes. À lire avant de saisir un réseau.",
+        inputSchema: sansEntree, executer: () => catalogue() },
+      { name: "gaines_exemple", title: "Exemple de réseau", lieu: "partout", lecture: true,
+        description: "Rend un réseau complet (CTA double flux de bureaux sur deux niveaux, soufflage, reprise, air neuf et rejet) au format attendu par gaines_calculer : modèle à recopier.",
+        inputSchema: sansEntree, executer: () => exemple() },
+      { name: "gaines_calculer", title: "Dimensionner les gaines (NF DTU 68.3 P1-1-1, annexe A)", lieu: "partout", lecture: true,
+        description: "Dimensionne les gaines du réseau : débits, sections proposées ou contrôlées, vitesses, pertes linéaires et singulières, circuit le plus défavorisé de chaque réseau, pression, puissance et classe SFP de chaque ventilateur, excédent à équilibrer par bouche, fuites et métré. Rend conforme, verdict, alertes citées, hypothèses et valeurs prises par défaut. Ne modifie rien.",
+        inputSchema: { type: "object", required: ["reseau"], properties: { reseau: schema() } }, executer: a => calculer(a && a.reseau).resume },
+      { name: "gaines_debit", title: "Débit réglementaire d'un local", lieu: "partout", lecture: true,
+        description: "Rend le débit d'air réglementaire d'un local, avec l'article du texte : logement (arrêté du 24 mars 1982 modifié, selon le nombre de pièces principales), locaux à pollution non spécifique (règlement sanitaire départemental type art. 64.1, Code du travail art. R. 4222-6), locaux à pollution spécifique (art. 64.2). Voir DEB dans gaines_catalogue pour les valeurs admises.",
+        inputSchema: DEB ? DEB.schema : sansEntree, executer: a => debitReglementaire(a) }
+    ];
+  }
+  function outilsPage() {
+    return [
+      { name: "gaines_lire", title: "Lire le réseau de la page", lieu: "page", lecture: true, description: "Rend le réseau affiché dans la page (celui que l'utilisateur a saisi) et le résumé de son calcul.", inputSchema: sansEntree },
+      { name: "gaines_charger", title: "Charger un réseau dans la page", lieu: "page", lecture: false,
+        description: "Remplace le réseau de la page par celui donné, dispose le synoptique s'il n'a pas de coordonnées, recalcule et rend le résumé. Le réseau remplacé reste récupérable par gaines_restaurer.",
+        inputSchema: { type: "object", required: ["reseau"], properties: { reseau: schema() } } },
+      { name: "gaines_restaurer", title: "Restaurer le réseau d'avant", lieu: "page", lecture: false, description: "Remet dans la page le réseau qu'avait remplacé le dernier gaines_charger.", inputSchema: sansEntree },
+      { name: "gaines_note", title: "Note de calcul", lieu: "page", lecture: true,
+        description: "Produit la note de calcul à la charte B27 (page de garde, hypothèses, synoptique, tableaux, conclusion) pour le réseau de la page, à imprimer en PDF depuis le navigateur. Option affaire : champs de la page de garde (projet, lieu, phase, numero, reference, date, indice, moa, moaAdresse, archi, archiAdresse, etabli, verifie). L'indice ne change qu'à une nouvelle diffusion.",
+        inputSchema: { type: "object", properties: {
+          affaire: { type: "object", additionalProperties: { type: "string" }, description: "Champs de la page de garde à reprendre (ils restent enregistrés dans la page)." },
+          sortie: { type: "string", enum: ["ouvrir", "telecharger", "html", "resume"], default: "ouvrir", description: "ouvrir : nouvel onglet ; telecharger : fichier .html ; html : rend le HTML complet ; resume : titre, nom de fichier et sommaire seulement." } } } }
+    ];
+  }
+  const publie = o => ({ name: o.name, title: o.title, description: o.description, inputSchema: o.inputSchema, lieu: o.lieu, annotations: { readOnlyHint: o.lecture, ...(o.lecture ? {} : { destructiveHint: false }), idempotentHint: true, openWorldHint: false } });
+  function description() {
+    return {
+      convention: CONVENTION, ...OUTIL,
+      pages: [{ url: OUTIL.url, titre: "Dimensionnement des gaines de ventilation", api: "window.B27", webmcp: true }],
+      moteurs: [
+        { fichier: "src/api_ia.js", global: "B27_IA", node: "require('./src/api_ia.js')", role: "outils, schémas, calcul et résumé" },
+        { fichier: "src/aeraulique.js", global: "AERAU", node: "require('./src/aeraulique.js')", role: "moteur aéraulique" },
+        { fichier: "src/donnees.js", global: "DONNEES_GV", node: "require('./src/donnees.js')", role: "valeurs relevées dans les textes, avec leurs sources" },
+        { fichier: "src/singularites.js", global: "SINGULARITES_GV", node: "require('./src/singularites.js')", role: "coefficients ζ de l'annexe A du NF DTU 68.3 P1-1-1" }
+      ],
+      mcp: { transport: "stdio", commande: "node src/mcp_serveur.js", versions: ["2026-07-28", "2025-11-25"] },
+      outils: [...outils().map(publie), ...outilsPage().map(publie)]
+    };
+  }
+
+  /* ------------------------------------------------------------------ actions de la page */
+  function actionsPage(page) {
+    const AVANT = page.cle + "_avant_ia";
+    const courant = c => { const res = page.resultat(); return res ? resume(page.reseau(), res, c || { erreurs: [], ajouts: [] }) : null; };
+    const sansXY = r => r.noeuds.some(n => n.x == null || n.y == null || !isFinite(Number(n.x)) || !isFinite(Number(n.y)));
+    const garder = () => { try { localStorage.setItem(AVANT, JSON.stringify(page.reseau())); } catch (e) { /* stockage indisponible */ } };
+    return {
+      lire: () => ({ reseau: copie(page.reseau()), resume: courant() }),
+      charger: ({ reseau } = {}) => {
+        if (!reseau || typeof reseau !== "object") return { ok: false, erreurs: ["reseau manquant."] };
+        const c = completer(reseau);
+        if (c.erreurs.length) return { ok: false, erreurs: c.erreurs, completions: c.ajouts };
+        const r = c.reseau, disposer = sansXY(r);
+        if (!disposer && r.trace == null) r.trace = page.versionTrace;
+        garder();
+        const coudes = page.installer(r, disposer) || 0;
+        return { ok: true, ...(disposer ? { disposition: "automatique" } : {}),
+          ...(coudes ? { coudes_ajoutes: coudes, remarque: `${coudes} angle${coudes > 1 ? "s" : ""} de tracé ajouté${coudes > 1 ? "s" : ""} au synoptique : tronçon${coudes > 1 ? "s" : ""} de longueur nulle, sans coude compté ni effet sur le calcul.` } : {}),
+          resume: courant(c) };
+      },
+      restaurer: () => {
+        let r = null;
+        try { r = JSON.parse(localStorage.getItem(AVANT) || "null"); } catch (e) { r = null; }
+        if (!r || !Array.isArray(r.noeuds)) return { ok: false, erreurs: ["Aucun réseau à restaurer."] };
+        garder();
+        page.installer(r, false);
+        return { ok: true, resume: courant() };
+      },
+      note: (o = {}) => {
+        if (!page.pret()) return { ok: false, erreurs: ["Rien à mettre dans la note : chargez d'abord un réseau relié à un ventilateur."] };
+        if (o.affaire && typeof o.affaire === "object") page.affaire(o.affaire);
+        const n = page.note(), html = n.html(), sortie = o.sortie || "ouvrir";
+        const fichier = ((n.numero ? "NDC " + n.numero + " - " : "") + n.titre + " - IND " + ((n.a && n.a.indice) || "0") + ".html").replace(/[\\/:*?"<>|]+/g, "_");
+        if (sortie === "ouvrir") n.ouvrir();
+        else if (sortie === "telecharger") {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = fichier;
+          a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        }
+        return { ok: true, sortie, titre: n.titre, fichier, octets: html.length, sommaire: (n.toc || []).map(t => t[2]), ...(sortie === "html" ? { html } : {}) };
+      }
+    };
+  }
+  function brancherPage(page) {
+    const actions = actionsPage(page);
+    const liste = [...outils(), ...outilsPage().map(o => ({ ...o, executer: actions[o.name.replace("gaines_", "")] }))];
+    const parNom = Object.fromEntries(liste.map(o => [o.name, o]));
+    const appeler = async (nom, entree) => {
+      const o = parNom[nom];
+      if (!o) throw new Error(`Outil ${nom} inconnu ici. Outils de la page : ${liste.map(x => x.name).join(", ")}.`);
+      return o.executer(entree || {});
+    };
+    racine.B27 = {
+      convention: CONVENTION, outil: OUTIL,
+      aide: `Calculette pilotable : B27.outils() liste les outils, B27.appeler(nom, entree) en lance un ; raccourcis B27.exemple(), B27.calculer(reseau), B27.charger(reseau), B27.lire(), B27.note(). Description complète : B27.decrire() ou ${OUTIL.url}b27-outil.json.`,
+      decrire: description, outils: () => liste.map(publie), appeler, catalogue, exemple,
+      calculer: reseau => calculer(reseau).resume,
+      lire: () => actions.lire({}), charger: reseau => actions.charger({ reseau }), restaurer: () => actions.restaurer({}),
+      note: options => actions.note(options || {})
+    };
+    const mc = (typeof document !== "undefined" && document.modelContext) || (typeof navigator !== "undefined" && navigator.modelContext);
+    let declares = 0;
+    if (mc && typeof mc.registerTool === "function") for (const o of liste) {
+      try {
+        mc.registerTool({ name: o.name, title: o.title, description: o.description, inputSchema: o.inputSchema, annotations: { readOnlyHint: o.lecture }, execute: async entree => appeler(o.name, entree) });
+        declares++;
+      } catch (e) { /* outil déjà déclaré, ou interface différente : window.B27 reste disponible */ }
+    }
+    racine.B27.webmcp = declares;
+    return racine.B27;
+  }
+
+  const API = { CONVENTION, OUTIL, schema, completer, resume, calculer, exemple, catalogue, composantsDefaut, debitReglementaire, formulaireDebit,
+    outils, outilsPage, publie, description, actionsPage, brancherPage };
+  if (enNode) module.exports = API;
+  else racine.B27_IA = API;
+})(typeof window !== "undefined" ? window : this);

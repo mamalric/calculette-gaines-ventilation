@@ -1,0 +1,21 @@
+/* Calculette Gaines de ventilation : compléments propres à l'outil. La charte commune reste dans style.css. */
+
+/* colonnes de chiffres alignées à droite */
+table.res td.d,table.res th.d{text-align:right;font-variant-numeric:tabular-nums}
+
+/* titres des circuits dans les résultats */
+.sous-titre{display:flex;align-items:center;gap:8px;margin:16px 0 6px;font-size:13px;font-weight:700;color:var(--encre)}
+.sous-titre:first-child{margin-top:0}
+
+/* alertes d'information : signalées sans bloquer */
+.alertes li.info{background:var(--froid-fond);border-color:var(--froid);color:var(--encre-2)}
+
+/* listes éditables du panneau : accessoires d'un tronçon, composants d'un ventilateur */
+.acc-liste,.comp-liste{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.acc-liste > .btn,.comp-liste > .btn{align-self:flex-start}
+.acc-ligne{display:flex;gap:6px;align-items:center}
+.acc-ligne > :first-child{flex:1 1 auto;min-width:0}
+.acc-ligne input[type=number]{width:68px;flex:0 0 68px}
+.acc-ligne select:not(:first-child){flex:0 0 104px;min-width:0}
+.acc-ligne .unite{flex:0 0 auto}
+.acc-ligne button{flex:0 0 28px}
