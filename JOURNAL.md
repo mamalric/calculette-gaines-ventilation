@@ -2,6 +2,11 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-11-30 (mise en ligne de la version 2)
+- À la demande de Marius ("Oui") : version 2 poussée sur `dev` et `main` (commit 45a6c5b), site reconstruit par GitHub Pages.
+- Vérifié en ligne sur https://mamalric.github.io/calculette-gaines-ventilation/ : exemple VMC conforme, mêmes valeurs qu'en local (153 à 214 Pa au débit maximal, 127 à 203 Pa au débit minimal), exemple CTA inchangé (698 et 481 Pa), `b27-outil.json` et `llms.txt` à jour, aucune erreur dans la console.
+- Reste à faire : relecture par Marius des notes des deux exemples et des lectures retenues.
+
 ## 2026-11-30 (version 2 : VMC collective)
 - À la demande de Marius ("Fais la version 2 directement") : caisson de VMC collective autoréglable, selon le NF DTU 68.3 P1-1-2 (juin 2013) relu pour l'occasion (§ 5.1.1 et tableau 1, § 5.1.4 à 5.1.7, § 5.1.9.2, annexes B et C) et le foisonnement du NF DTU 68.3 P1-1-1 § 5.1.8.
 - Moteur : foisonnement colonne par colonne (coefficient k selon le nombre de bouches temporisées, pas de foisonnement sur une colonne qui dessert un appareil à gaz), fuites au droit de chaque bouche (12 %, 5 % avec accessoires à joints, ou taux saisi), sections du tableau 1 (1 Pa/m et 4, 5, 6 m/s, 80 mm au moins), colonne foisonnée à diamètre constant sur ses trois niveaux les plus défavorisés, calcul au débit minimal sur les mêmes sections, plages de dépression admises par les inégalités (1) et (2) du § B.3.4 pour chaque modèle de bouche, tirage thermique selon la zone, contrôle d'une dépression choisie et pression vue par chaque bouche.
