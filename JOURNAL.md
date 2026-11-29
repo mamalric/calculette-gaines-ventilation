@@ -2,6 +2,11 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-11-29 (carte du Hub B27)
+- Mise à jour RSD mise en ligne à la demande de Marius ("Oui, en ligne") et vérifiée sur le site publié.
+- À sa demande ("Branche la tuile du Hub B27") : la carte réservée "Dimensionnement Gaine de ventilation" du Hub (`catalogue.js`, dépôt `mamalric/b27-hub`) passe de "à venir" à bêta et ouvre le site publié ; accroche et traduction réécrites sous 140 caractères (contrôle `tests/verifier_catalogue.py`), mots-clés DTU 68.3 et CTA, entrée au journal du Hub. Poussée sur `dev` et `main` du Hub, vérifiée en ligne sur https://mamalric.github.io/b27-hub/.
+- Reste à faire : relecture de la note par Marius ; version 2 (VMC collective).
+
 ## 2026-11-29 (RSD dans l'aide au débit)
 - À la demande de Marius : le RSD type est ajouté à l'aide au débit, une fois son texte trouvé par la session de vérification des tables RSD (circulaire du 9 août 1978 modifiée, version consolidée de Batipédia, rangée dans la bibliothèque). Tableaux des art. 64.1 et 64.2 relus ici sur les pages du PDF (pages imprimées 31 et 32) avant de coder.
 - Deux nouveaux types de local : public et occupants non salariés (art. 64.1, par occupant, colonne avec ou sans interdiction de fumer, chambre de moins de trois personnes, locaux à présence épisodique) ; sanitaires, linge et cuisines collectives (art. 64.2, avec N équipements, surface, repas servis simultanément et débits doublés sans captage). La fenêtre n'affiche que les champs utiles au local choisi.
