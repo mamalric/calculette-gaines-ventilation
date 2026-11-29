@@ -17,7 +17,7 @@ Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le j
 - `gaines_catalogue` : réseaux, appareils, diamètres (NF EN 1506), sections rectangulaires (NF EN 1505), géométries de coudes, classes d'étanchéité et de puissance spécifique, pertes par défaut des composants.
 - `gaines_exemple` : un réseau complet au bon format (CTA de bureaux sur trois niveaux), à recopier.
 - `gaines_calculer { reseau }` : débits, sections, vitesses, pertes de charge, circuits les plus défavorisés, pression, puissance et SFP des ventilateurs, équilibrage des bouches, fuites, métré.
-- `gaines_debit { mode, ... }` : débit réglementaire d'un local (arrêté du 24 mars 1982 pour les pièces de service d'un logement, Code du travail art. R. 4222-6 pour un local de travail).
+- `gaines_debit { mode, ... }` : débit réglementaire d'un local : pièces de service d'un logement (arrêté du 24 mars 1982), personnel d'un local de travail (Code du travail art. R. 4222-6), public et occupants non salariés (RSD type art. 64.1), sanitaires, linge et cuisines collectives (RSD type art. 64.2). Le RSD repris est le règlement type : celui du département peut différer.
 - Dans la page seulement : `gaines_lire`, `gaines_charger { reseau }`, `gaines_restaurer`, `gaines_note { affaire, sortie }`.
 
 Chaque calcul rend un résumé : `conforme`, `verdict`, valeurs en unités explicites (`q_m3h`, `v_ms`, `R_pa_par_m`, `dp_pa`, `sfp_w_par_m3s`...), `ventilateurs`, `troncons`, `bouches` (avec la pression `a_equilibrer_pa`), `metre`, `fuites`, `alertes` qui citent le paragraphe du texte, `hypotheses`, `erreurs` et `completions` (valeurs prises par défaut ou déduites).

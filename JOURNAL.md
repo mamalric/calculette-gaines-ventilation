@@ -2,6 +2,13 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-11-29 (RSD dans l'aide au débit)
+- À la demande de Marius : le RSD type est ajouté à l'aide au débit, une fois son texte trouvé par la session de vérification des tables RSD (circulaire du 9 août 1978 modifiée, version consolidée de Batipédia, rangée dans la bibliothèque). Tableaux des art. 64.1 et 64.2 relus ici sur les pages du PDF (pages imprimées 31 et 32) avant de coder.
+- Deux nouveaux types de local : public et occupants non salariés (art. 64.1, par occupant, colonne avec ou sans interdiction de fumer, chambre de moins de trois personnes, locaux à présence épisodique) ; sanitaires, linge et cuisines collectives (art. 64.2, avec N équipements, surface, repas servis simultanément et débits doublés sans captage). La fenêtre n'affiche que les champs utiles au local choisi.
+- Lectures signalées dans le texte du résultat : signe " de la colonne fumeurs (première colonne retenue), minimum de 22 500 m³/h rattaché aux plus de 1 500 repas par déduction, arrondi de la salle de linge au multiple de 15 supérieur (note 1), RSD du département à vérifier.
+- Tests : 18 sur le moteur (13 cas RSD ajoutés), 10 sur le pilotage ; vérifié dans la page locale. `b27-outil.json` et `llms.txt` mis à jour.
+- Reste à faire : mise en ligne de cette mise à jour sur l'accord de Marius.
+
 ## 2026-11-29 (publication)
 - À la demande de Marius ("Oui, publie") : dépôt public `mamalric/calculette-gaines-ventilation` créé sous le compte `mamalric`, premier commit poussé sur `main`, branche `dev` pour la suite, GitHub Pages activé depuis `main` (comme la Calculette Eau froide).
 - Site vérifié en ligne : https://mamalric.github.io/calculette-gaines-ventilation/ ; même résultat qu'en local sur l'exemple (698 Pa et 481 Pa), `llms.txt`, `b27-outil.json` et icônes servis, aucune erreur dans la console.

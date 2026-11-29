@@ -103,4 +103,4 @@ Avec une hauteur imposée, l'outil retient la section la plus plate qui respecte
 ## Reste à trancher
 
 - Version 2 : VMC collective (NF DTU 68.3 P1-1-2).
-- Règlement sanitaire départemental (art. 64) : texte absent de la bibliothèque, non proposé dans l'aide au débit.
+- Aide au débit : le RSD repris est le règlement type (circulaire du 9 août 1978 modifiée, art. 64), relu le 2026-11-29 ; le RSD du département de chaque affaire reste à vérifier. La colonne avec ou sans interdiction de fumer est laissée au choix de l'ingénieur, faute d'avoir lu le texte sur l'interdiction de fumer.

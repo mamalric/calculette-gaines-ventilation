@@ -1727,20 +1727,140 @@
    }
   };
 
-  /* Aide au débit réglementaire d'une bouche : logement (arrêté du 24 mars 1982, art. 3) ou local de
-     travail (Code du travail, art. R. 4222-6). Le règlement sanitaire départemental (art. 64) n'est
-     pas proposé : son texte n'est pas dans la bibliothèque, ses valeurs restent à vérifier. */
+  /* Aide au débit réglementaire d'une bouche : pièce de service d'un logement (arrêté du 24 mars 1982,
+     art. 3 et 4), local de travail (Code du travail, art. R. 4222-6), locaux recevant des personnes
+     sans activité salariée (RSD type, art. 64.1) et locaux à pollution spécifique (RSD type, art. 64.2).
+     Le RSD repris est le règlement type de la circulaire du 9 août 1978 modifiée, relu dans ses
+     tableaux le 2026-11-29 : le RSD applicable est celui du département, qui peut différer. */
   const DD = D.DEBITS_DONNEES;
+  DD.rsd = {
+    source: "RSD type : circulaire du 9 août 1978 modifiée relative à la révision du règlement sanitaire départemental type (modifications de la circulaire du 20 janvier 1983 comprises), art. 64",
+    // art. 64.1, tableau : débit minimal d'air neuf par occupant (air à 1,2 kg/m3), locaux avec / sans interdiction de fumer ;
+    // null : le texte imprime un signe " dans la colonne sans interdiction de fumer
+    non_specifique: [
+      { id: "ens_premier", locaux: "Enseignement : classes, salles d'études, laboratoires des maternelles, primaires et secondaires du 1er cycle", interdit: 15, autorise: null },
+      { id: "ens_second", locaux: "Enseignement : classes, salles d'études, laboratoires des secondaires du 2e cycle et universitaires", interdit: 18, autorise: 25 },
+      { id: "ens_ateliers", locaux: "Enseignement : ateliers", interdit: 18, autorise: 25 },
+      { id: "heb_collectif", locaux: "Hébergement : chambres collectives (plus de trois personnes), dortoirs, cellules, salles de repos", interdit: 18, autorise: 25 },
+      { id: "heb_chambre", locaux: "Hébergement : chambre de moins de trois personnes", parLocal: 30, note: "note 1 du tableau" },
+      { id: "bureaux", locaux: "Bureaux et assimilés : accueil, bibliothèques, bureaux de poste, banques", interdit: 18, autorise: 25 },
+      { id: "reunion", locaux: "Réunion : salles de réunion, de spectacle, de culte, clubs, foyers", interdit: 18, autorise: 30 },
+      { id: "vente", locaux: "Vente : boutiques, supermarchés", interdit: 22, autorise: 30 },
+      { id: "restauration", locaux: "Restauration : cafés, bars, restaurants, cantines, salles à manger", interdit: 22, autorise: 30 },
+      { id: "sport_piscine", locaux: "Sport : par sportif, dans une piscine", interdit: 22, autorise: null },
+      { id: "sport_autre", locaux: "Sport : par sportif, dans les autres locaux", interdit: 25, autorise: 30 },
+      { id: "sport_spectateur", locaux: "Sport : par spectateur", interdit: 18, autorise: 30 },
+      { id: "episodique", locaux: "Présence épisodique (dépôts, archives, circulations, halls) sans ventilation par les locaux adjacents", parM2: 0.36, note: "0,1 l/s par m², alinéa qui suit le tableau" }
+    ],
+    // art. 64.2, tableau : débit minimal d'air neuf en m3/h ; N = nombre d'équipements du local
+    specifique: [
+      { id: "ind_sdb", locaux: "Usage individuel : salle de bains ou de douches", base: 15 },
+      { id: "ind_sdb_wc", locaux: "Usage individuel : salle de bains ou de douches commune avec WC", base: 15 },
+      { id: "ind_wc", locaux: "Usage individuel : WC", base: 15 },
+      { id: "col_wc", locaux: "Usage collectif : WC isolé", base: 30 },
+      { id: "col_sdb", locaux: "Usage collectif : salle de bains ou douches isolée", base: 45 },
+      { id: "col_sdb_wc", locaux: "Usage collectif : salle de bains ou douches commune avec WC", base: 60 },
+      { id: "col_groupes", locaux: "Usage collectif : bains, douches et WC groupés", base: 30, parN: 15 },
+      { id: "col_lavabos", locaux: "Usage collectif : lavabos groupés", base: 10, parN: 5 },
+      { id: "linge", locaux: "Salle de lavage, séchage et repassage du linge", parM2: 5 },
+      { id: "office", locaux: "Cuisine collective : office relais", parRepas: 15 },
+      { id: "cuisine", locaux: "Cuisine collective (débit selon le nombre de repas servis simultanément)", tranches: [
+        { max: 150, parRepas: 25 }, { max: 500, parRepas: 20, min: 3750 }, { max: 1500, parRepas: 15, min: 10000 }, { max: null, parRepas: 10, min: 22500 }] }
+    ]
+  };
   const PIECES = { cuisine: "Cuisine", salle_de_bains: "Salle de bains ou de douches", autre_salle_eau: "Autre salle d'eau", wc_unique: "WC unique", wc_multiple: "WC, logement à plusieurs WC" };
+  const MODES = {
+    logement: "Pièce de service d'un logement (arrêté du 24 mars 1982)",
+    travail: "Local de travail, personnel (Code du travail, art. R. 4222-6)",
+    rsd_64_1: "Local recevant du public ou des occupants non salariés (RSD type, art. 64.1)",
+    rsd_64_2: "Sanitaires, linge ou cuisine collective (RSD type, art. 64.2)"
+  };
+  const RSD1 = DD.rsd.non_specifique, RSD2 = DD.rsd.specifique;
   function ligneLogement(n) { const k = Math.max(1, Math.round(Number(n) || 1)); return DD.logement.lignes[Math.min(k, 5) - 1]; }
+  const nb = (x, d) => Number(x).toLocaleString("fr-FR", { maximumFractionDigits: d == null ? 2 : d });
+  const sansCaptage = o => o.captage === false || o.captage === "non";
+  const src64 = al => `RSD type, art. ${al} (circulaire du 9 août 1978 modifiée) ; à vérifier dans le RSD du département`;
+  const FIN_642 = " Valable pour une ventilation indépendante de la pièce ; ventilée par une pièce principale ou une circulation, retenir le plus grand des débits des art. 64.1 et 64.2.";
+
+  function calculerRsd1(o) {
+    const l = RSD1.find(x => x.id === o.local_rsd);
+    if (!l) return { ok: false, texte: "Choisir le type de local." };
+    if (l.parLocal) return { ok: true, q: l.parLocal, texte: `${l.locaux} : ${l.parLocal} m³/h par local (${l.note}), ${src64("64.1")}.`, source: DD.rsd.source };
+    if (l.parM2) {
+      const sfc = Number(o.surface) || 0;
+      if (!(sfc > 0)) return { ok: false, texte: "Saisir la surface du local." };
+      return { ok: true, q: Math.round(l.parM2 * sfc * 10) / 10, texte: `${l.locaux} : 0,1 l/s par m², soit 0,36 m³/h x ${nb(sfc)} m², ${src64("64.1")}.`, source: DD.rsd.source };
+    }
+    const n = Number(o.occupants) || 0;
+    if (!(n > 0)) return { ok: false, texte: "Saisir le nombre d'occupants." };
+    const autorise = o.fumer === "autorise", sansValeur = autorise && l.autorise == null;
+    const parOcc = autorise && !sansValeur ? l.autorise : l.interdit;
+    return { ok: true, q: parOcc * n, source: DD.rsd.source,
+      texte: `${parOcc} m³/h par occupant (${l.locaux}, ${autorise ? "local sans interdiction de fumer" : "local avec interdiction de fumer"}) x ${n} occupant${n > 1 ? "s" : ""}, ${src64("64.1")}.` +
+        (sansValeur ? " Le texte ne donne pas de valeur distincte sans interdiction de fumer (signe \") : valeur de la première colonne retenue." : "") };
+  }
+  function calculerRsd2(o) {
+    const p = RSD2.find(x => x.id === o.piece_rsd);
+    if (!p) return { ok: false, texte: "Choisir la pièce." };
+    if (p.parN) {
+      const N = Math.max(0, Math.round(Number(o.equipements) || 0));
+      if (!(N > 0)) return { ok: false, texte: "Saisir le nombre d'équipements du local." };
+      return { ok: true, q: p.base + p.parN * N, texte: `${p.locaux} : ${p.base} + ${p.parN} N avec N = ${N}, ${src64("64.2")}.` + FIN_642, source: DD.rsd.source };
+    }
+    if (p.parM2) {
+      const sfc = Number(o.surface) || 0;
+      if (!(sfc > 0)) return { ok: false, texte: "Saisir la surface du local." };
+      const brut = p.parM2 * sfc, q = Math.ceil(brut / 15 - 1e-9) * 15;
+      return { ok: true, q, texte: `${p.locaux} : 5 m³/h par m² x ${nb(sfc)} m² = ${nb(brut, 1)} m³/h, arrondi au multiple de 15 supérieur comme le recommande la note 1, ${src64("64.2")}.` + FIN_642, source: DD.rsd.source };
+    }
+    if (p.parRepas || p.tranches) {
+      const R = Math.max(0, Math.round(Number(o.repas) || 0));
+      if (!(R > 0)) return { ok: false, texte: "Saisir le nombre de repas servis simultanément." };
+      let par = p.parRepas, mini = 0, detail = "";
+      if (p.tranches) {
+        const t = p.tranches.find(x => x.max == null || R <= x.max);
+        par = t.parRepas; mini = t.min || 0;
+        detail = t.max == null ? " (plus de 1 500 repas ; minimum de 22 500 m³/h de la note 4, rattaché à cette ligne par déduction, la note n'y étant pas appelée)" : mini ? ` (au moins ${nb(mini, 0)} m³/h)` : "";
+      }
+      let q = Math.max(par * R, mini);
+      const double = sansCaptage(o);
+      if (double) q *= 2;
+      return { ok: true, q, source: DD.rsd.source,
+        texte: `${p.locaux.replace(/ \(.*\)$/, "")} : ${par} m³/h par repas x ${R} repas${detail}${double ? ", doublé faute de captage des polluants à l'émission" : ""}, ${src64("64.2")}.` + FIN_642 };
+    }
+    return { ok: true, q: p.base, texte: `${p.locaux} : ${p.base} m³/h, ${src64("64.2")}.` + FIN_642, source: DD.rsd.source };
+  }
+
   D.DEBITS = {
     schema: { type: "object", required: ["mode"], properties: {
-      mode: { type: "string", enum: ["logement", "travail"], description: "logement : arrêté du 24 mars 1982 ; travail : Code du travail art. R. 4222-6." },
-      pieces: { type: "integer", minimum: 1, description: "Logement : nombre de pièces principales." },
-      piece: { type: "string", enum: Object.keys(PIECES), description: "Logement : pièce de service desservie par la bouche." },
-      categorie: { type: "string", enum: DD.travail.liste.map(x => x.id), description: "Travail : " + DD.travail.liste.map(x => x.id + " (" + x.locaux + ", " + x.debit + " m3/h par occupant)").join(" ; ") },
-      occupants: { type: "number", minimum: 0, description: "Travail : nombre d'occupants du local." } } },
+      mode: { type: "string", enum: Object.keys(MODES), description: Object.entries(MODES).map(([k, v]) => k + " : " + v).join(" ; ") + ". Le RSD type vise les personnes sans activité salariée ; le personnel relève du Code du travail." },
+      pieces: { type: "integer", minimum: 1, description: "logement : nombre de pièces principales." },
+      piece: { type: "string", enum: Object.keys(PIECES), description: "logement : pièce de service desservie par la bouche." },
+      categorie: { type: "string", enum: DD.travail.liste.map(x => x.id), description: "travail : " + DD.travail.liste.map(x => x.id + " (" + x.locaux + ", " + x.debit + " m3/h par occupant)").join(" ; ") },
+      local_rsd: { type: "string", enum: RSD1.map(x => x.id), description: "rsd_64_1 : " + RSD1.map(x => x.id + " (" + x.locaux + ")").join(" ; ") },
+      fumer: { type: "string", enum: ["interdit", "autorise"], default: "interdit", description: "rsd_64_1 : colonne du tableau, local avec ou sans interdiction de fumer (choix de l'ingénieur)." },
+      occupants: { type: "number", minimum: 0, description: "travail et rsd_64_1 : nombre d'occupants (RSD : toutes les personnes qui fréquentent le local)." },
+      piece_rsd: { type: "string", enum: RSD2.map(x => x.id), description: "rsd_64_2 : " + RSD2.map(x => x.id + " (" + x.locaux + ")").join(" ; ") },
+      equipements: { type: "integer", minimum: 0, description: "rsd_64_2, groupes sanitaires et lavabos : nombre N d'équipements du local." },
+      surface: { type: "number", minimum: 0, description: "Surface du local en m2 (présence épisodique, salle de linge)." },
+      repas: { type: "integer", minimum: 0, description: "rsd_64_2, cuisines collectives : nombre de repas servis simultanément." },
+      captage: { type: "boolean", default: true, description: "rsd_64_2, cuisines : false si les polluants ne peuvent pas être captés au voisinage de leur émission (débits doublés)." } } },
+    // champs utiles selon le choix en cours (la page n'affiche que ceux-là)
+    champs(o) {
+      const m = (o && o.mode) || "logement";
+      if (m === "logement") return ["mode", "pieces", "piece"];
+      if (m === "travail") return ["mode", "categorie", "occupants"];
+      if (m === "rsd_64_1") {
+        const l = RSD1.find(x => x.id === o.local_rsd) || RSD1[0];
+        return ["mode", "local_rsd", ...(l.parLocal ? [] : l.parM2 ? ["surface"] : ["fumer", "occupants"])];
+      }
+      const p = RSD2.find(x => x.id === o.piece_rsd) || RSD2[0];
+      return ["mode", "piece_rsd", ...(p.parN ? ["equipements"] : []), ...(p.parM2 ? ["surface"] : []), ...(p.parRepas || p.tranches ? ["repas", "captage"] : [])];
+    },
     calculer(o) {
+      o = o || {};
+      if (o.mode === "rsd_64_1") return calculerRsd1(o);
+      if (o.mode === "rsd_64_2") return calculerRsd2(o);
       if (o.mode === "travail") {
         const c = DD.travail.liste.find(x => x.id === o.categorie);
         if (!c) return { ok: false, texte: "Choisir la catégorie du local." };
@@ -1748,23 +1868,30 @@
         if (!(n > 0)) return { ok: false, texte: "Saisir le nombre d'occupants." };
         return { ok: true, q: c.debit * n, texte: `${c.debit} m³/h par occupant (${c.locaux}) x ${n} occupant${n > 1 ? "s" : ""}, Code du travail art. R. 4222-6.`, source: DD.travail.source };
       }
-      const l = ligneLogement(o.pieces), p = o.piece || "cuisine";
-      if (!PIECES[p]) return { ok: false, texte: "Choisir la pièce de service." };
+      const l = ligneLogement(o.pieces), pc = o.piece || "cuisine";
+      if (!PIECES[pc]) return { ok: false, texte: "Choisir la pièce de service." };
       const k = Math.max(1, Math.round(Number(o.pieces) || 1));
-      return { ok: true, q: l[p], texte: `${PIECES[p]}, logement de ${k} pièce${k > 1 ? "s" : ""} principale${k > 1 ? "s" : ""} : débit extrait de l'arrêté du 24 mars 1982, art. 3${p === "cuisine" ? " (débit de pointe ; débit réduit minimal " + DD.logement.cuisine_reduit[Math.min(k, 7) - 1] + " m³/h, art. 4)" : ""}.`, source: DD.logement.source };
+      return { ok: true, q: l[pc], texte: `${PIECES[pc]}, logement de ${k} pièce${k > 1 ? "s" : ""} principale${k > 1 ? "s" : ""} : débit extrait de l'arrêté du 24 mars 1982, art. 3${pc === "cuisine" ? " (débit de pointe ; débit réduit minimal " + DD.logement.cuisine_reduit[Math.min(k, 7) - 1] + " m³/h, art. 4)" : ""}.`, source: DD.logement.source };
     },
     formulaire(usage) {
       const opt = (v, l, s) => `<option value="${v}"${s ? " selected" : ""}>${l}</option>`;
       const hab = usage === "habitation";
       return `<div class="grid2">
-        <div class="fld pleine"><label for="dbMode">Local</label><select id="dbMode" data-f="mode">${opt("logement", "Pièce de service d'un logement (arrêté du 24 mars 1982)", hab)}${opt("travail", "Local de travail (Code du travail, art. R. 4222-6)", !hab)}</select></div>
+        <div class="fld pleine"><label for="dbMode">Local</label><select id="dbMode" data-f="mode">${Object.entries(MODES).map(([k, l]) => opt(k, l, hab ? k === "logement" : k === "travail")).join("")}</select></div>
         <div class="fld"><label for="dbPieces">Pièces principales du logement</label><input id="dbPieces" data-f="pieces" type="number" min="1" step="1" value="3"></div>
         <div class="fld"><label for="dbPiece">Pièce de service</label><select id="dbPiece" data-f="piece">${Object.entries(PIECES).map(([k, l]) => opt(k, l, k === "cuisine")).join("")}</select></div>
         <div class="fld"><label for="dbCat">Catégorie du local de travail</label><select id="dbCat" data-f="categorie">${DD.travail.liste.map(x => opt(x.id, x.locaux + " (" + x.debit + " m³/h par occupant)", x.id === "bureaux")).join("")}</select></div>
+        <div class="fld pleine"><label for="dbRsd1">Type de local</label><select id="dbRsd1" data-f="local_rsd">${RSD1.map(x => opt(x.id, x.locaux, x.id === "bureaux")).join("")}</select></div>
+        <div class="fld"><label for="dbFumer">Tabac</label><select id="dbFumer" data-f="fumer">${opt("interdit", "Local avec interdiction de fumer", true)}${opt("autorise", "Local sans interdiction de fumer")}</select></div>
+        <div class="fld pleine"><label for="dbRsd2">Pièce</label><select id="dbRsd2" data-f="piece_rsd">${RSD2.map(x => opt(x.id, x.locaux, x.id === "col_wc")).join("")}</select></div>
         <div class="fld"><label for="dbOcc">Occupants</label><input id="dbOcc" data-f="occupants" type="number" min="0" step="1" value="1"></div>
+        <div class="fld"><label for="dbN">Équipements du local (N)</label><input id="dbN" data-f="equipements" type="number" min="0" step="1" value="2"></div>
+        <div class="fld"><label for="dbSurf">Surface du local (m²)</label><input id="dbSurf" data-f="surface" type="number" min="0" step="0.5" value="10"></div>
+        <div class="fld"><label for="dbRepas">Repas servis simultanément</label><input id="dbRepas" data-f="repas" type="number" min="0" step="1" value="100"></div>
+        <div class="fld"><label for="dbCapt">Captage des polluants à l'émission</label><select id="dbCapt" data-f="captage">${opt("oui", "Possible", true)}${opt("non", "Impossible (débits doublés)")}</select></div>
       </div>
       <p id="debitRes" class="debit-res"></p>
-      <p class="hint">Le règlement sanitaire départemental (art. 64) n'est pas proposé : son texte n'a pas pu être vérifié pour cet outil. Les débits d'un logement par pièce de service sont ceux de l'art. 3 de l'arrêté de 1982, que chaque pièce doit pouvoir atteindre.</p>
+      <p class="hint">Le RSD repris est le règlement type (circulaire du 9 août 1978 modifiée) : le RSD applicable est celui du département, à vérifier. Ses débits visent les personnes sans activité salariée ; le personnel relève du Code du travail. La colonne avec ou sans interdiction de fumer est un choix de l'ingénieur. Les débits d'un logement par pièce de service sont ceux de l'art. 3 de l'arrêté de 1982, que chaque pièce doit pouvoir atteindre.</p>
       <button type="button" class="btn" id="debitOk" data-ico="succes">Reporter ce débit</button>`;
     }
   };

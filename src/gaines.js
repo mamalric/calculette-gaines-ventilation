@@ -336,11 +336,10 @@
     $("debitCible").textContent = n.nom || n.id;
     $("debitCorps").innerHTML = IA.formulaireDebit ? IA.formulaireDebit(P().usage) : "";
     const corps = $("debitCorps");
-    const CHAMPS_MODE = { pieces: "logement", piece: "logement", categorie: "travail", occupants: "travail" };
     const maj = () => {
-      const mode = (corps.querySelector('[data-f="mode"]') || {}).value;
-      corps.querySelectorAll("[data-f]").forEach(x => { const m = CHAMPS_MODE[x.dataset.f], fld = x.closest(".fld"); if (m && fld) fld.hidden = m !== mode; });
-      const r = IA.debitReglementaire(lireFormDebit(corps));
+      const o = lireFormDebit(corps), utiles = DON.DEBITS && DON.DEBITS.champs ? DON.DEBITS.champs(o) : null;
+      if (utiles) corps.querySelectorAll("[data-f]").forEach(x => { const fld = x.closest(".fld"); if (fld) fld.hidden = !utiles.includes(x.dataset.f); });
+      const r = IA.debitReglementaire(o);
       corps.querySelector("#debitRes").innerHTML = r.ok ? `<b>${fmt(r.q, 0)} m³/h</b> : ${esc(r.texte)}` : `<span class="vide">${esc(r.texte)}</span>`;
       corps.querySelector("#debitOk").disabled = !r.ok;
       corps.querySelector("#debitOk").dataset.q = r.ok ? r.q : "";

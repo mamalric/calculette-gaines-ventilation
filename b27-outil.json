@@ -454,7 +454,7 @@
   {
    "name": "gaines_debit",
    "title": "Débit réglementaire d'un local",
-   "description": "Rend le débit d'air réglementaire d'un local, avec l'article du texte : logement (arrêté du 24 mars 1982 modifié, selon le nombre de pièces principales), locaux à pollution non spécifique (règlement sanitaire départemental type art. 64.1, Code du travail art. R. 4222-6), locaux à pollution spécifique (art. 64.2). Voir DEB dans gaines_catalogue pour les valeurs admises.",
+   "description": "Rend le débit d'air réglementaire d'un local, avec l'article du texte : pièce de service d'un logement (arrêté du 24 mars 1982 modifié, art. 3 et 4), local de travail pour le personnel (Code du travail art. R. 4222-6), local recevant des personnes sans activité salariée (règlement sanitaire départemental type, art. 64.1), sanitaires, linge ou cuisine collective (art. 64.2). Le RSD repris est le règlement type : celui du département peut différer. Valeurs admises : voir le schéma d'entrée.",
    "inputSchema": {
     "type": "object",
     "required": [
@@ -465,14 +465,16 @@
       "type": "string",
       "enum": [
        "logement",
-       "travail"
+       "travail",
+       "rsd_64_1",
+       "rsd_64_2"
       ],
-      "description": "logement : arrêté du 24 mars 1982 ; travail : Code du travail art. R. 4222-6."
+      "description": "logement : Pièce de service d'un logement (arrêté du 24 mars 1982) ; travail : Local de travail, personnel (Code du travail, art. R. 4222-6) ; rsd_64_1 : Local recevant du public ou des occupants non salariés (RSD type, art. 64.1) ; rsd_64_2 : Sanitaires, linge ou cuisine collective (RSD type, art. 64.2). Le RSD type vise les personnes sans activité salariée ; le personnel relève du Code du travail."
      },
      "pieces": {
       "type": "integer",
       "minimum": 1,
-      "description": "Logement : nombre de pièces principales."
+      "description": "logement : nombre de pièces principales."
      },
      "piece": {
       "type": "string",
@@ -483,7 +485,7 @@
        "wc_unique",
        "wc_multiple"
       ],
-      "description": "Logement : pièce de service desservie par la bouche."
+      "description": "logement : pièce de service desservie par la bouche."
      },
      "categorie": {
       "type": "string",
@@ -493,12 +495,77 @@
        "atelier_leger",
        "atelier"
       ],
-      "description": "Travail : bureaux (bureaux, locaux sans travail physique, 25 m3/h par occupant) ; reunion (locaux de restauration, de vente, de réunion, 30 m3/h par occupant) ; atelier_leger (ateliers et locaux avec travail physique léger, 45 m3/h par occupant) ; atelier (autres ateliers et locaux, 60 m3/h par occupant)"
+      "description": "travail : bureaux (bureaux, locaux sans travail physique, 25 m3/h par occupant) ; reunion (locaux de restauration, de vente, de réunion, 30 m3/h par occupant) ; atelier_leger (ateliers et locaux avec travail physique léger, 45 m3/h par occupant) ; atelier (autres ateliers et locaux, 60 m3/h par occupant)"
+     },
+     "local_rsd": {
+      "type": "string",
+      "enum": [
+       "ens_premier",
+       "ens_second",
+       "ens_ateliers",
+       "heb_collectif",
+       "heb_chambre",
+       "bureaux",
+       "reunion",
+       "vente",
+       "restauration",
+       "sport_piscine",
+       "sport_autre",
+       "sport_spectateur",
+       "episodique"
+      ],
+      "description": "rsd_64_1 : ens_premier (Enseignement : classes, salles d'études, laboratoires des maternelles, primaires et secondaires du 1er cycle) ; ens_second (Enseignement : classes, salles d'études, laboratoires des secondaires du 2e cycle et universitaires) ; ens_ateliers (Enseignement : ateliers) ; heb_collectif (Hébergement : chambres collectives (plus de trois personnes), dortoirs, cellules, salles de repos) ; heb_chambre (Hébergement : chambre de moins de trois personnes) ; bureaux (Bureaux et assimilés : accueil, bibliothèques, bureaux de poste, banques) ; reunion (Réunion : salles de réunion, de spectacle, de culte, clubs, foyers) ; vente (Vente : boutiques, supermarchés) ; restauration (Restauration : cafés, bars, restaurants, cantines, salles à manger) ; sport_piscine (Sport : par sportif, dans une piscine) ; sport_autre (Sport : par sportif, dans les autres locaux) ; sport_spectateur (Sport : par spectateur) ; episodique (Présence épisodique (dépôts, archives, circulations, halls) sans ventilation par les locaux adjacents)"
+     },
+     "fumer": {
+      "type": "string",
+      "enum": [
+       "interdit",
+       "autorise"
+      ],
+      "default": "interdit",
+      "description": "rsd_64_1 : colonne du tableau, local avec ou sans interdiction de fumer (choix de l'ingénieur)."
      },
      "occupants": {
       "type": "number",
       "minimum": 0,
-      "description": "Travail : nombre d'occupants du local."
+      "description": "travail et rsd_64_1 : nombre d'occupants (RSD : toutes les personnes qui fréquentent le local)."
+     },
+     "piece_rsd": {
+      "type": "string",
+      "enum": [
+       "ind_sdb",
+       "ind_sdb_wc",
+       "ind_wc",
+       "col_wc",
+       "col_sdb",
+       "col_sdb_wc",
+       "col_groupes",
+       "col_lavabos",
+       "linge",
+       "office",
+       "cuisine"
+      ],
+      "description": "rsd_64_2 : ind_sdb (Usage individuel : salle de bains ou de douches) ; ind_sdb_wc (Usage individuel : salle de bains ou de douches commune avec WC) ; ind_wc (Usage individuel : WC) ; col_wc (Usage collectif : WC isolé) ; col_sdb (Usage collectif : salle de bains ou douches isolée) ; col_sdb_wc (Usage collectif : salle de bains ou douches commune avec WC) ; col_groupes (Usage collectif : bains, douches et WC groupés) ; col_lavabos (Usage collectif : lavabos groupés) ; linge (Salle de lavage, séchage et repassage du linge) ; office (Cuisine collective : office relais) ; cuisine (Cuisine collective (débit selon le nombre de repas servis simultanément))"
+     },
+     "equipements": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "rsd_64_2, groupes sanitaires et lavabos : nombre N d'équipements du local."
+     },
+     "surface": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Surface du local en m2 (présence épisodique, salle de linge)."
+     },
+     "repas": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "rsd_64_2, cuisines collectives : nombre de repas servis simultanément."
+     },
+     "captage": {
+      "type": "boolean",
+      "default": true,
+      "description": "rsd_64_2, cuisines : false si les polluants ne peuvent pas être captés au voisinage de leur émission (débits doublés)."
      }
     }
    },

@@ -209,8 +209,26 @@ test("logement : relation du DTU, vitesses du § 5.2 et rejet non vertical (+20 
 
 test("aide au débit : arrêté du 24 mars 1982 et Code du travail R. 4222-6", () => {
   assert.strictEqual(D.DEBITS.calculer({ mode: "travail", categorie: "bureaux", occupants: 12 }).q, 300);
-  const cu = D.DEBITS.calculer({ mode: "logement", pieces: 4, piece: "cuisine" });
-  assert.ok(cu.ok && cu.q > 0);
+  assert.strictEqual(D.DEBITS.calculer({ mode: "logement", pieces: 4, piece: "cuisine" }).q, 120);
+});
+
+test("aide au débit : RSD type, art. 64.1 et 64.2 (tableaux relus)", () => {
+  const q = o => D.DEBITS.calculer(o).q;
+  assert.strictEqual(q({ mode: "rsd_64_1", local_rsd: "bureaux", occupants: 10 }), 180, "18 par occupant, interdiction de fumer");
+  assert.strictEqual(q({ mode: "rsd_64_1", local_rsd: "reunion", occupants: 10, fumer: "autorise" }), 300, "30 sans interdiction");
+  assert.strictEqual(q({ mode: "rsd_64_1", local_rsd: "ens_premier", occupants: 25, fumer: "autorise" }), 375, "signe \" : première colonne");
+  assert.strictEqual(q({ mode: "rsd_64_1", local_rsd: "heb_chambre" }), 30, "note 1 : par local");
+  assert.strictEqual(q({ mode: "rsd_64_1", local_rsd: "episodique", surface: 50 }), 18, "0,1 l/s par m²");
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "col_groupes", equipements: 4 }), 90, "30 + 15 N");
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "col_lavabos", equipements: 6 }), 40, "10 + 5 N");
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "col_sdb_wc" }), 60);
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "linge", surface: 13 }), 75, "65 arrondi au multiple de 15 (note 1)");
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "cuisine", repas: 100 }), 2500);
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "cuisine", repas: 160 }), 3750, "minimum de la note 2");
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "cuisine", repas: 600 }), 10000, "minimum de la note 3");
+  assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "cuisine", repas: 2000, captage: false }), 45000, "note 4, doublé sans captage");
+  assert.strictEqual(D.DEBITS.calculer({ mode: "rsd_64_1", local_rsd: "bureaux" }).ok, false, "occupants manquants");
+  assert.deepStrictEqual(D.DEBITS.champs({ mode: "rsd_64_2", piece_rsd: "col_lavabos" }), ["mode", "piece_rsd", "equipements"]);
 });
 
 console.log(`${n} tests passés`);

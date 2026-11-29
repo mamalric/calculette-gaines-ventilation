@@ -276,7 +276,7 @@
         description: "Dimensionne les gaines du réseau : débits, sections proposées ou contrôlées, vitesses, pertes linéaires et singulières, circuit le plus défavorisé de chaque réseau, pression, puissance et classe SFP de chaque ventilateur, excédent à équilibrer par bouche, fuites et métré. Rend conforme, verdict, alertes citées, hypothèses et valeurs prises par défaut. Ne modifie rien.",
         inputSchema: { type: "object", required: ["reseau"], properties: { reseau: schema() } }, executer: a => calculer(a && a.reseau).resume },
       { name: "gaines_debit", title: "Débit réglementaire d'un local", lieu: "partout", lecture: true,
-        description: "Rend le débit d'air réglementaire d'un local, avec l'article du texte : logement (arrêté du 24 mars 1982 modifié, selon le nombre de pièces principales), locaux à pollution non spécifique (règlement sanitaire départemental type art. 64.1, Code du travail art. R. 4222-6), locaux à pollution spécifique (art. 64.2). Voir DEB dans gaines_catalogue pour les valeurs admises.",
+        description: "Rend le débit d'air réglementaire d'un local, avec l'article du texte : pièce de service d'un logement (arrêté du 24 mars 1982 modifié, art. 3 et 4), local de travail pour le personnel (Code du travail art. R. 4222-6), local recevant des personnes sans activité salariée (règlement sanitaire départemental type, art. 64.1), sanitaires, linge ou cuisine collective (art. 64.2). Le RSD repris est le règlement type : celui du département peut différer. Valeurs admises : voir le schéma d'entrée.",
         inputSchema: DEB ? DEB.schema : sansEntree, executer: a => debitReglementaire(a) }
     ];
   }
