@@ -2,6 +2,11 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-11-29 (publication)
+- À la demande de Marius ("Oui, publie") : dépôt public `mamalric/calculette-gaines-ventilation` créé sous le compte `mamalric`, premier commit poussé sur `main`, branche `dev` pour la suite, GitHub Pages activé depuis `main` (comme la Calculette Eau froide).
+- Site vérifié en ligne : https://mamalric.github.io/calculette-gaines-ventilation/ ; même résultat qu'en local sur l'exemple (698 Pa et 481 Pa), `llms.txt`, `b27-outil.json` et icônes servis, aucune erreur dans la console.
+- Reste à faire : relecture de la note par Marius ; tuile du Hub B27 à brancher sur son accord ; version 2 (VMC collective).
+
 ## 2026-11-29 (codage de la version 1)
 - Carte du parcours et `id` validés par Marius ("Oui, on code").
 - Annexe A du NF DTU 68.3 P1-1-1 relevée page par page (31 formules, 24 tableaux, 18 règles) et codée dans `src/singularites.js` : coudes, tés en divergence et en confluence (circulaires et rectangulaires), changements de section, flexibles. Points douteux du texte relevés : coefficients imprimés avec un point médian, "v2/S" au § A.3.2.4, formule de confluence à 45° incohérente, tableaux A.13 et A.15 qui paraissent recalculés sur une autre vitesse, vitesse de référence absente pour A.11 et le té-souche, k = 9·10⁶ au § A.2.1 contre 10⁷ au § A.3.5.1 pour les flexibles. Lectures retenues écrites dans les hypothèses de la note.
