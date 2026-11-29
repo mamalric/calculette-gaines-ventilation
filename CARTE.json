@@ -3,7 +3,7 @@
  "titre": "Calculette Gaines de ventilation : le parcours de l'utilisateur",
  "sous_titre": [
   "Version 1, validée le 2026-11-29",
-  "Vision de docs/cahier-des-charges.md ; décisions de Marius du 2026-11-29. Version 1 codée et vérifiée dans l'application le 2026-11-29."
+  "Vision de docs/cahier-des-charges.md ; décisions de Marius du 2026-11-29. Version 1 vérifiée le 2026-11-29, VMC collective le 2026-11-30."
  ],
  "titre_pos": [
   40.0,
@@ -93,7 +93,7 @@
    "etat": "fait",
    "titre": "Systèmes et ventilateurs",
    "texte": [
-    "CTA, caissons d'extraction et d'insufflation ; AN, soufflage, reprise, rejet"
+    "CTA, caissons d'extraction et d'insufflation, caisson de VMC collective ; AN, soufflage, reprise, rejet"
    ],
    "note": ""
   },
@@ -106,7 +106,7 @@
    "etat": "fait",
    "titre": "Bouches et débits",
    "texte": [
-    "débit saisi ou aide réglementaire (1982, RSD type, Code du travail), perte de la bouche"
+    "débit saisi ou aide réglementaire (1982, RSD type, Code du travail), perte de la bouche ; VMC : débit mini, temporisation, plage"
    ],
    "note": ""
   },
@@ -207,10 +207,10 @@
    "y": 660.0,
    "l": 240.0,
    "h": 80.0,
-   "etat": "a_faire",
+   "etat": "fait",
    "titre": "VMC collective",
    "texte": [
-    "NF DTU 68.3 P1-1-2 : foisonnement, fuites, tirage, pression des bouches"
+    "NF DTU 68.3 P1-1-2 : foisonnement par colonne, fuites, tableau 1, tirage, dépression aux débits maxi et mini"
    ],
    "note": "version 2"
   },

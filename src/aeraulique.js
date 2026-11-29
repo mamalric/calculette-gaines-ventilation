@@ -45,10 +45,12 @@
     rejet: { nom: "Rejet", court: "REJ", sens: "aller", cote: "extraction", terminal: "rejet" }
   };
   // aller : l'air s'éloigne du ventilateur (divergences aux tés) ; retour : il y revient (confluences)
+  // reseaux : départs du ventilateur, dans l'ordre où on les trace
   const APPAREILS = {
-    cta: { nom: "Centrale de traitement d'air (double flux)", court: "CTA", lettre: "CTA" },
-    caisson: { nom: "Caisson d'extraction (simple flux)", court: "Caisson", lettre: "EXT" },
-    insufflation: { nom: "Caisson d'insufflation (simple flux)", court: "Caisson", lettre: "INS" }
+    cta: { nom: "Centrale de traitement d'air (double flux)", court: "CTA", lettre: "CTA", reseaux: ["soufflage", "reprise", "air_neuf", "rejet"] },
+    caisson: { nom: "Caisson d'extraction (simple flux)", court: "Caisson", lettre: "EXT", reseaux: ["extraction", "rejet"] },
+    insufflation: { nom: "Caisson d'insufflation (simple flux)", court: "Caisson", lettre: "INS", reseaux: ["air_neuf", "soufflage"] },
+    vmc: { nom: "Caisson de VMC collective autoréglable (NF DTU 68.3 P1-1-2)", court: "VMC", lettre: "VMC", reseaux: ["extraction", "rejet"] }
   };
 
   /* ------------------------------------------------------------------ géométrie (en mm dans les
@@ -186,6 +188,8 @@
       const anc = DON.ANCIEN.circulaire.map(x => x.d), dmin = Math.min(...anc), dmax = Math.max(...anc);
       D = DIAMETRES.filter(d => d < dmin || d > dmax || anc.includes(d));
     }
+    // VMC collective : pas de diamètre plus petit que la première ligne du tableau 1 du NF DTU 68.3 P1-1-2 (80 mm)
+    if (ctx.critere === "vmc") D = D.filter(d => d >= DON.VMC.tableau1.terminal[0][0]);
     return D.map(d => ({ forme, d })).filter(x => !(ctx.hauteurMax > 0) || x.d <= ctx.hauteurMax);
   }
 
@@ -196,6 +200,14 @@
       const x = debitAncien(s, ctx.ambiance);
       if (!x) return { ok: false };
       return { ok: q <= x.q + 1e-9, qAdmis: x.q, extrapole: !x.exact, regle: `${NOM_AMBIANCE[ctx.ambiance]}, ${fmt(x.q, 0)} m³/h admis${x.exact ? "" : " (hors tableau, vitesse de la section voisine)"}` };
+    }
+    if (ctx.critere === "vmc") {
+      // NF DTU 68.3 P1-1-2 § 5.1.1 : tableau 1 pour ses diamètres, sinon 1 Pa/m et la vitesse maximale de la partie du réseau
+      const lignes = DON.VMC.tableau1[ctx.type] || DON.VMC.tableau1.principal, vM = DON.VMC.vitesses[ctx.type] || 6;
+      const ligne = s.forme === "circulaire" ? lignes.find(l => l[0] === s.d) : null;
+      if (ligne) return { ok: q <= ligne[1] + 1e-9, qAdmis: ligne[1], regle: `NF DTU 68.3 P1-1-2, tableau 1 : ${fmt(ligne[1], 0)} m³/h au plus` };
+      const R = rDTU(s, q, K_DTU.lisse.k);
+      return { ok: R <= DON.VMC.perteMax + 1e-9 && v <= vM + 1e-9, regle: `1 Pa/m et ${fmt(vM, 0)} m/s au plus (NF DTU 68.3 P1-1-2 § 5.1.1)` };
     }
     if (ctx.critere === "perte") {
       const R = perteLineique(s, q, ctx.methode, ctx.materiau);
@@ -223,6 +235,11 @@
   function facteurFuite(classe, p) {
     const c = DON.ETANCHEITE.classes[classe];
     return c ? c.K * Math.pow(Math.max(0, p), DON.ETANCHEITE.exposant) : 0;
+  }
+  // Coefficient de foisonnement selon le nombre de dispositifs temporisés d'une colonne (NF DTU 68.3 P1-1-1 § 5.1.8)
+  function kFoisonnement(N) {
+    for (const x of DON.VMC.foisonnement) if (x.nMax == null || N <= x.nMax) return x.k;
+    return 1;
   }
   function classeSFP(sfp) {   // sfp en W/(m3/s)
     for (const c of DON.SFP.classes) if (c.max == null || sfp < c.max || (c.maxInclus && sfp <= c.max)) return c.classe;
@@ -303,21 +320,85 @@
       while (x && k++ < 1000) { if (parId[x.t.de] && parId[x.t.de].logement) { dedans = true; break; } x = x.parent ? infos[x.parent.id] : null; }
       dansLogement[id] = dedans;
     }
+    // un tronçon de niveau en aval d'une colonne (raccordement d'étage)
+    const sousColonne = t => {
+      let x = infos[t.id] && infos[t.id].parent, k = 0;
+      while (x && k++ < 1000) { if ((parId[x.de].etage || 0) !== (parId[x.vers].etage || 0)) return true; x = infos[x.id] && infos[x.id].parent; }
+      return false;
+    };
     const typeTroncon = t => {
       const a = parId[t.de], b = parId[t.vers];
       if ((a.etage || 0) !== (b.etage || 0)) return "colonne";
+      if (infos[t.id] && RESEAUX[infos[t.id].reseau].terminal !== "bouche") return "principal";   // air neuf, rejet
+      if (infos[t.id] && estVmc(infos[t.id].systeme) && sousColonne(t)) return "terminal";        // VMC : raccordement d'étage sur une colonne
       if (dansLogement[t.id] || (desservies[t.id] || []).length <= 1) return "terminal";
       return "principal";
     };
 
+    // VMC collective (NF DTU 68.3 P1-1-2) : foisonnement colonne par colonne et fuites forfaitaires au droit
+    // de chaque bouche. Débit d'un tronçon qui ne dessert qu'une bouche : débit maximal sans foisonnement
+    // (raccordement individuel, NF DTU 68.3 P1-1-1 § 5.1.8) ; au-delà : débits foisonnés.
+    const estVmc = sid => !!(parId[sid] && parId[sid].appareil === "vmc");
+    const altitudeDe = n => { const e = (p.etages || [])[n.etage || 0]; return (e ? num(e.altitude) : 0) + num(n.hauteur); };
+    const vmc = {}, qTermColl = {}, bouchesVmc = {};
+    const colonneDe = id => {   // colonne d'une bouche : la première suite de tronçons verticaux en remontant vers le ventilateur
+      let x = amont[id], haut = null, k = 0;
+      const liste = [];
+      while (x && infos[x.id] && k++ < 1000) {
+        if (typeTroncon(x) === "colonne") { haut = x; liste.push(x.id); }
+        else if (haut) break;
+        x = amont[x.de];
+      }
+      return haut ? { haut, liste } : null;
+    };
+    if (!reseau._scenario) for (const s of sources.filter(x => x.appareil === "vmc")) {
+      const V = DON.VMC;
+      const mode = s.fuites === "joints" ? "joints" : s.fuites === "autre" ? "autre" : "neuf";
+      const taux = mode === "autre" ? Math.max(0, num(s.tauxFuite, 12)) / 100 : V.fuites[mode];
+      const info = vmc[s.id] = { mode, taux, bouches: [], colonnes: {} };
+      for (const b of terminaux.filter(n => systemeDe(n.id) === s.id && RESEAUX[reseauDe(n.id)].terminal === "bouche")) {
+        const nb = Math.max(1, Math.round(num(b.nombre, 1)));
+        const QM = num(b.debit) * nb, Qm = (num(b.debitMin) > 0 ? Math.min(num(b.debitMin), num(b.debit)) : num(b.debit)) * nb;
+        const col = colonneDe(b.id);
+        const x = { id: b.id, nom: b.nom || b.id, nb, QM, Qm, tempo: !!b.temporisee && Qm < QM - 1e-9, gaz: !!b.gaz, colonne: col ? col.haut.id : null,
+          dpMin: num(b.dpMin, num(s.dpMin, V.plageExemple[0])), dpMax: num(b.dpMax, num(s.dpMax, V.plageExemple[1])) };
+        if (b.temporisee && !(num(b.debitMin) > 0)) alerte("info", `${x.nom} : bouche temporisée sans débit minimal saisi, comptée à débit unique.`, b.id);
+        info.bouches.push(x); bouchesVmc[b.id] = x;
+        if (col) {
+          const g = info.colonnes[col.haut.id] || (info.colonnes[col.haut.id] = { cle: col.haut.id, nom: (parId[col.haut.de] && parId[col.haut.de].nom) || `colonne ${col.haut.id}`, troncons: new Set(), bouches: [] });
+          g.bouches.push(x); col.liste.forEach(i => g.troncons.add(i));
+        }
+      }
+      for (const g of Object.values(info.colonnes)) {
+        g.N = g.bouches.filter(x => x.tempo).reduce((u, x) => u + x.nb, 0);
+        g.gaz = g.bouches.some(x => x.gaz);
+        g.k = g.gaz ? 1 : kFoisonnement(g.N);
+      }
+      for (const x of info.bouches) {
+        x.k = x.colonne ? info.colonnes[x.colonne].k : 1;
+        x.Qdf = x.tempo ? x.k * x.QM + (1 - x.k) * x.Qm : x.QM;   // NF DTU 68.3 P1-1-1 § 5.1.8 ; P1-1-2 § 5.1.4
+        x.fuite = info.taux * x.Qdf;                                // P1-1-2 § 5.1.5.1
+        qTerm[x.id] = x.QM + x.fuite;
+        qTermColl[x.id] = x.Qdf + x.fuite;
+      }
+    }
+    const profondeur = id => { let x = infos[id], k = 0; while (x && x.parent && k < 1000) { k++; x = infos[x.parent.id]; } return k; };
+    const qServi = id => {
+      const d = desservies[id] || [];
+      if (d.length === 1 || (estVmc(infos[id].systeme) && typeTroncon(infos[id].t) === "terminal")) return d.reduce((u, n) => u + (qTerm[n] || 0), 0);   // partie individuelle : sans foisonnement
+      return d.reduce((u, n) => u + (qTermColl[n] != null ? qTermColl[n] : (qTerm[n] || 0)), 0);
+    };
+
     // Contexte de dimensionnement d'un tronçon
     const ctxDe = (t, type) => {
-      const critere = t.critere || p.critere;
-      const vT = logement ? DON.VITESSES_DTU : p.vitesses;
+      const x = infos[t.id], enVmc = !!(x && estVmc(x.systeme));
+      const versBouches = enVmc && RESEAUX[x.reseau].terminal === "bouche";
+      const critere = t.critere || (enVmc ? "vmc" : p.critere);   // VMC : tableau 1, et 1 Pa/m au rejet
+      const vT = logement || enVmc ? DON.VITESSES_DTU : p.vitesses;
       const vMax = num(vT[type], DON.VITESSES_DTU[type]);
       return {
-        critere, ambiance: t.ambiance || p.ambiance, perteCible: num(p.perteCible, 1), methode, materiau: t.materiau || p.materiau,
-        vMax, vSource: logement ? "NF DTU 68.3 P1-1-1 § 5.2" : "valeur du projet",
+        critere, type, vmc: enVmc, ambiance: t.ambiance || p.ambiance, perteCible: num(p.perteCible, 1), methode: enVmc ? "dtu" : methode, materiau: t.materiau || p.materiau,
+        vMax, vSource: logement || enVmc ? "NF DTU 68.3 P1-1-1 § 5.2" : "valeur du projet",
         hauteurMax: num(t.hauteurMax, num(p.hauteurMax, 0)), rectangle: p.rectangle || "compacte"
       };
     };
@@ -333,7 +414,7 @@
       let ecart = 0;
       for (const id in R) {
         const x = R[id];
-        const f = facteurFuite(classe, x.pStatique) * x.surface * 3.6;   // m3/h
+        const f = estVmc(x.systeme) ? 0 : facteurFuite(classe, x.pStatique) * x.surface * 3.6;   // m3/h ; VMC : fuites forfaitaires
         nouv[id] = f; ecart = Math.max(ecart, Math.abs(f - (fuites[id] || 0)));
       }
       fuites = nouv;
@@ -353,7 +434,7 @@
       const qDe = {};
       for (const id in infos) {
         const t = infos[id].t;
-        qDe[id] = desservies[id].reduce((s, n) => s + (qTerm[n] || 0), 0);
+        qDe[id] = qServi(id);
       }
       // air neuf et rejet : débit du côté (soufflage, extraction) du même ventilateur, fuites comprises
       const totaux = {};
@@ -372,7 +453,7 @@
         const q = num(n.debit) > 0 ? num(n.debit) : totaux[s][cote] / memes.length;
         qTerm[n.id] = q;
       }
-      for (const id in infos) qDe[id] = desservies[id].reduce((s, n) => s + (qTerm[n] || 0), 0) + sommeFuites(infos[id].t);
+      for (const id in infos) qDe[id] = qServi(id) + sommeFuites(infos[id].t);
 
       for (const id in infos) {
         const x = infos[id], t = x.t, q = qDe[id], type = typeTroncon(t);
@@ -391,9 +472,25 @@
         const v = s ? vitesse(s, q) : null;
         const flexible = s && s.forme === "flexible";
         let r = 0;
-        if (s && q > 0) r = flexible ? 0 : perteLineique(s, q, methode, ctx.materiau);
+        if (s && q > 0) r = flexible ? 0 : perteLineique(s, q, ctx.methode, ctx.materiau);
         out[id] = { id, reseau: x.reseau, systeme: x.systeme, type, q, qFuite: sommeFuites(t), fuite: fuites[id] || 0, section: s, forme: s ? s.forme : forme, impose, regle, extrapole: ext, ctx,
           v, aire: s ? aire(s) : null, dh: s ? dh(s) : null, R: r, L: num(t.longueur), surface: s ? perimetre(s) * num(t.longueur) : 0 };
+      }
+      // VMC : colonne foisonnée à diamètre constant sur ses trois niveaux les plus défavorisés (NF DTU 68.3 P1-1-1 § 5.1.8)
+      for (const sid in vmc) for (const g of Object.values(vmc[sid].colonnes)) {
+        if (!(g.k < 1)) continue;
+        const bas = [...g.troncons].map(id => out[id]).filter(o => o && o.section).sort((a, b) => profondeur(b.id) - profondeur(a.id)).slice(0, 3);
+        const libres = bas.filter(o => !o.impose);
+        if (!libres.length) continue;
+        const grand = bas.reduce((m, o) => (aire(o.section) > aire(m.section) ? o : m), bas[0]).section;
+        for (const o of libres) {
+          if (aire(o.section) >= aire(grand) - 1e-12) continue;
+          o.section = { ...grand }; o.forme = grand.forme;
+          o.regle = "diamètre constant sur les trois niveaux les plus défavorisés (NF DTU 68.3 P1-1-1 § 5.1.8)";
+          o.v = vitesse(o.section, o.q); o.aire = aire(o.section); o.dh = dh(o.section);
+          o.R = perteLineique(o.section, o.q, o.ctx.methode, o.ctx.materiau);
+          o.surface = perimetre(o.section) * o.L;
+        }
       }
       // pertes : linéaires, flexibles, singulières (coudes, té ou changement de section à l'entrée, accessoires)
       for (const id in out) {
@@ -460,6 +557,7 @@
 
     // Perte propre d'une bouche, d'une prise d'air neuf ou d'un rejet (Pa)
     function perteTerminal(n, r) {
+      if (bouchesVmc[n.id]) return 0;   // VMC : la bouche se vérifie par sa plage de pression (P1-1-2 § B.3.3)
       if (num(n.perte, NaN) >= 0) return num(n.perte);
       const comp = r === "air_neuf" || r === "rejet" ? DON.COMPOSANTS.entree_sortie : DON.COMPOSANTS.bouche;
       let pt = comp.pa[niveauComp];
@@ -524,11 +622,96 @@
       if (!Object.keys(sys.cotes).length) alerte("moyenne", `${sys.nom} : aucun réseau raccordé.`, s.id);
     }
 
+    // VMC collective : vérification aux débits maximal et minimal (NF DTU 68.3 P1-1-2 § 5.1.6, 5.1.7, annexe B)
+    for (const sid in vmc) analyserVmc(sid);
+    function analyserVmc(sid) {
+      const s = parId[sid], V = DON.VMC, info = vmc[sid], sys = res.systemes[sid];
+      if (!info.bouches.length || !sys) return;
+      // débit minimal : mêmes sections, débit minimal de chaque bouche majoré des fuites (§ 5.1.7, annexe C § C.4.2)
+      const copie = JSON.parse(JSON.stringify(reseau));
+      copie._scenario = "min";
+      copie.parametres = Object.assign({}, copie.parametres || {}, { etancheite: null });
+      for (const t of copie.troncons) {
+        const o = R[t.id];
+        if (!o || o.systeme !== sid || !o.section) continue;
+        const sc = o.section;
+        t.forme = sc.forme;
+        if (sc.forme === "rectangulaire" || sc.forme === "oblong") { t.l = sc.l; t.h = sc.h; delete t.d; } else { t.d = sc.d; delete t.l; delete t.h; }
+      }
+      for (const n of copie.noeuds) {
+        const x = bouchesVmc[n.id];
+        if (x && info.bouches.includes(x)) { n.debit = x.Qm * (1 + info.taux); n.nombre = 1; delete n.debitMin; }
+      }
+      const rMin = calculer(copie);
+      // pertes du réseau de chaque bouche jusqu'au rejet, sans la bouche ni le caisson (§ B.3.3)
+      const rejets = Object.keys(res.noeuds).filter(id => res.noeuds[id].systeme === sid && res.noeuds[id].reseau === "rejet");
+      const rej1 = rejets.length ? Math.max(...rejets.map(id => res.noeuds[id].p)) : 0;
+      const rej2 = rejets.length ? Math.max(...rejets.map(id => (rMin.noeuds[id] ? rMin.noeuds[id].p : 0))) : 0;
+      if (!rejets.length) alerte("info", `${s.nom || sid} : rejet non décrit, sa perte de charge n'est pas comptée.`, sid);
+      const nRejet = rejets.length ? parId[rejets[0]] : s;
+      for (const x of info.bouches) {
+        const ch = res.noeuds[x.id] ? res.noeuds[x.id].chemin : [];
+        x.chemin1 = ch.reduce((u, id) => u + (R[id] ? R[id].dp : 0), 0);
+        x.chemin2 = ch.reduce((u, id) => u + (rMin.troncons[id] ? rMin.troncons[id].dp : 0), 0);
+        x.DP1 = x.chemin1 + rej1; x.DP2 = x.chemin2 + rej2;
+      }
+      const coef = V.tirage[s.zone] || 0;
+      const familles = {};
+      for (const x of info.bouches) (familles[x.dpMin + "-" + x.dpMax] || (familles[x.dpMin + "-" + x.dpMax] = [])).push(x);
+      const extreme = (l, k, plus) => l.reduce((m, x) => (plus ? x[k] > m[k] : x[k] < m[k]) ? x : m, l[0]);
+      const F = Object.values(familles).map(l => {
+        const d1 = extreme(l, "DP1", true), f1 = extreme(l, "DP1", false), d2 = extreme(l, "DP2", true), f2 = extreme(l, "DP2", false);
+        const h = altitudeDe(nRejet) - altitudeDe(parId[d1.id]), T = coef * h, Tp = Math.max(T, 0), Tn = Math.max(-T, 0);
+        return { dpMin: l[0].dpMin, dpMax: l[0].dpMax, nb: l.length, d1, f1, d2, f2, h, T,
+          w1: [d1.DP1 + V.entreesAir + l[0].dpMin + Tn, l[0].dpMax + f1.DP1 - Tp],     // inégalité (1) du § B.3.4
+          w2: [d2.DP2 + l[0].dpMin + Tn, l[0].dpMax + f2.DP2 - Tp] };                // inégalité (2) du § B.3.4
+      });
+      const inter = ws => [Math.max(...ws.map(w => w[0])), Math.min(...ws.map(w => w[1]))];
+      const w1 = inter(F.map(f => f.w1)), w2 = inter(F.map(f => f.w2)), wc = inter([w1, w2]);
+      const Q1 = info.bouches.reduce((u, x) => u + x.Qdf + x.fuite, 0), Q2 = info.bouches.reduce((u, x) => u + x.Qm * (1 + info.taux), 0);
+      const pv1 = num(s.pvmc1, NaN), pv2 = num(s.pvmc2, NaN);
+      const Tmax = Math.max(0, ...F.map(f => f.T)), Tmin = Math.max(0, ...F.map(f => -f.T));
+      for (const x of info.bouches) {
+        if (isFinite(pv1)) { x.dpBouche1 = [pv1 - x.DP1 - V.entreesAir - Tmin, pv1 - x.DP1 + Tmax]; x.ok1 = x.dpBouche1[0] >= x.dpMin - 1e-9 && x.dpBouche1[1] <= x.dpMax + 1e-9; }
+        if (isFinite(pv2)) { x.dpBouche2 = [pv2 - x.DP2 - Tmin, pv2 - x.DP2 + Tmax]; x.ok2 = x.dpBouche2[0] >= x.dpMin - 1e-9 && x.dpBouche2[1] <= x.dpMax + 1e-9; }
+      }
+      const nom = s.nom || sid, r0 = v => fmt(v, 0);
+      if (w1[0] > w1[1] + 1e-9) alerte("haute", `${nom} : au débit maximal, il faudrait plus de ${r0(w1[0])} Pa à l'extracteur pour la bouche la plus défavorisée et moins de ${r0(w1[1])} Pa pour la plus favorisée : aucune dépression ne convient. Agrandir les tronçons qui mènent à la bouche la plus défavorisée (NF DTU 68.3 P1-1-2, § B.3.5).`, sid);
+      if (w2[0] > w2[1] + 1e-9) alerte("haute", `${nom} : au débit minimal, il faudrait plus de ${r0(w2[0])} Pa à l'extracteur et moins de ${r0(w2[1])} Pa : aucune dépression ne convient (NF DTU 68.3 P1-1-2, § B.3.4 et B.3.5).`, sid);
+      if (w1[0] <= w1[1] + 1e-9 && w2[0] <= w2[1] + 1e-9 && wc[0] > wc[1] + 1e-9) alerte("info", `${nom} : pas de dépression constante commune aux deux débits ; extracteur à courbe adaptée, en vérifiant les déséquilibres entre colonnes (§ B.3.6).`, sid);
+      if (isFinite(pv1) && (pv1 < w1[0] - 1e-9 || pv1 > w1[1] + 1e-9)) alerte("haute", `${nom} : ${r0(pv1)} Pa au débit maximal, hors de la plage admise (${r0(w1[0])} à ${r0(w1[1])} Pa, § B.3.4).`, sid);
+      if (isFinite(pv2) && (pv2 < w2[0] - 1e-9 || pv2 > w2[1] + 1e-9)) alerte("haute", `${nom} : ${r0(pv2)} Pa au débit minimal, hors de la plage admise (${r0(w2[0])} à ${r0(w2[1])} Pa, § B.3.4).`, sid);
+      for (const g of Object.values(info.colonnes)) {
+        if (g.k >= 1) continue;
+        const bas = [...g.troncons].filter(id => R[id] && R[id].section).sort((a, b) => profondeur(b) - profondeur(a)).slice(0, 3);
+        const secs = new Set(bas.map(id => libelle(R[id].section)));
+        if (secs.size > 1) alerte("moyenne", `${g.nom} : diamètre variable sur les trois niveaux les plus défavorisés (${[...secs].join(", ")}, sections imposées) alors que ses débits sont foisonnés : proscrit (NF DTU 68.3 P1-1-1 § 5.1.8).`, g.cle);
+      }
+      // côté extraction du ventilateur : dépression à fournir au débit maximal (borne basse de l'inégalité (1))
+      const fD = F.reduce((m, f) => (f.w1[0] > m.w1[0] ? f : m), F[0]);
+      const ext = sys.cotes.extraction;
+      if (ext) {
+        ext.q = Q1;
+        ext.pReseau = fD.d1.DP1;
+        ext.details = [{ reseau: "extraction", p: fD.d1.chemin1, noeud: fD.d1.id }, ...(rejets.length ? [{ reseau: "rejet", p: rej1, noeud: rejets[0] }] : [])];
+        ext.composants = [{ nom: "Entrées d'air et passages de transit (NF DTU 68.3 P1-1-2 § 5.1.6.1)", pa: V.entreesAir }, { nom: `Bouche la plus défavorisée, bas de sa plage (${r0(fD.dpMin)} à ${r0(fD.dpMax)} Pa)`, pa: fD.dpMin }];
+        if (fD.T < 0) ext.composants.push({ nom: "Tirage thermique contraire (VMC inversée, § 5.1.9.2)", pa: -fD.T });
+        ext.pComposants = ext.composants.reduce((u, c) => u + c.pa, 0);
+        ext.pTotale = fD.w1[0];
+        ext.puissance = ext.rendement > 0 ? Q1 / 3600 * ext.pTotale / ext.rendement : null;
+        ext.sfp = ext.puissance != null && Q1 > 0 ? ext.puissance / (Q1 / 3600) : null;
+        ext.classeSfp = ext.sfp != null ? classeSFP(ext.sfp) : null;
+      }
+      sys.vmc = { mode: info.mode, taux: info.taux, zone: s.zone || null, Q1, Q2, familles: F, w1, w2, wc, pvmc1: isFinite(pv1) ? pv1 : null, pvmc2: isFinite(pv2) ? pv2 : null,
+        bouches: info.bouches, colonnes: Object.values(info.colonnes).map(g => ({ cle: g.cle, nom: g.nom, N: g.N, k: g.k, gaz: g.gaz, nb: g.bouches.length,
+          qFoisonne: g.bouches.reduce((u, x) => u + x.Qdf, 0), qMax: g.bouches.reduce((u, x) => u + x.QM, 0) })), rejet: rej1, rejetMin: rej2 };
+    }
+
     // Alertes
     for (const id in R) {
       const o = R[id], t = infos[id].t;
       if (!o.section) { if (o.q > 0) alerte("haute", `Tronçon ${id} : aucune section ${NOM_FORME[o.forme] || ""} ne tient ${fmt(o.q, 0)} m³/h selon le critère${o.ctx.hauteurMax > 0 ? ` avec ${fmt(o.ctx.hauteurMax, 0)} mm de hauteur au plus` : ""} : section à imposer.`, id); continue; }
-      if (logement) {
+      if (logement || estVmc(o.systeme)) {
         const lim = DON.VITESSES_DTU[o.type];
         if (o.v > lim + 1e-9) alerte("haute", `Tronçon ${id} : ${fmt(o.v, 2)} m/s, au-delà des ${fmt(lim, 0)} m/s du NF DTU 68.3 P1-1-1 § 5.2 (${NOM_TYPE_DTU[o.type]}), sauf étude acoustique.`, id);
       } else if (o.impose && !tient(o.section, o.q, o.ctx).ok) alerte("moyenne", `Tronçon ${id} : section imposée ${libelle(o.section)} au-delà du critère du projet (${tient(o.section, o.q, o.ctx).regle || "critère"}), ${fmt(o.v, 2)} m/s.`, id);
@@ -555,6 +738,16 @@
     }
     if (!logement) hypotheses.push(`Bâtiment autre qu'un logement : le NF DTU 68.3 P1-1-1 vise les bâtiments d'habitation (§ 1) ; sa méthode de pertes singulières (annexe A) est reprise hors de son domaine, faute d'autre texte.`);
     hypotheses.push(...SING.HYPOTHESES);
+    if (Object.keys(vmc).length) {
+      const taux = [...new Set(Object.values(vmc).map(v => fmt(v.taux * 100, 0) + " %"))].join(", ");
+      const zones = [...new Set(Object.keys(vmc).map(id => parId[id].zone).filter(z => DON.VMC.tirage[z]))];
+      hypotheses.push("VMC collective : NF DTU 68.3 P1-1-2. Débit maximal (§ 5.1.6) : débits foisonnés majorés des fuites, 20 Pa d'entrées d'air et de passages de transit pour la bouche la plus défavorisée ; débit minimal (§ 5.1.7) : débit minimal de chaque bouche majoré des fuites (annexe C, § C.4.2). Dépression à fournir par l'extracteur selon les inégalités du § B.3.4, pertes du réseau comptées de la bouche au rejet, sans la bouche ni le caisson.");
+      hypotheses.push("Foisonnement colonne par colonne (NF DTU 68.3 P1-1-1 § 5.1.8) pour les bouches bi-débit temporisées de 20 à 30 min ; raccordements individuels sans foisonnement ; colonne comptant une bouche raccordée à un appareil à gaz, ou bouche hors colonne : pas de foisonnement.");
+      hypotheses.push(`Fuites du réseau de VMC : ${taux} du débit de chaque bouche (NF DTU 68.3 P1-1-2 § 5.1.5.1).`);
+      hypotheses.push("Sections de la VMC : tableau 1 du NF DTU 68.3 P1-1-2 (1 Pa/m, 4, 5 et 6 m/s selon la partie du réseau) ; hors du tableau, 1 Pa/m et la vitesse maximale ; pas de diamètre inférieur à 80 mm, première ligne du tableau (choix de l'outil). Raccordement individuel au débit maximal de la bouche, sans foisonnement (NF DTU 68.3 P1-1-1 § 5.1.8), majoré de sa fuite (§ B.3.2 : perte linéaire comptée avec le taux de fuite). Pertes linéaires par la relation du NF DTU 68.3 P1-1-1 § A.2.1.");
+      hypotheses.push("Plage de pression d'utilisation des bouches : valeurs du fabricant (annexe E) ; à défaut 50 à 160 Pa, valeurs de l'exemple du § B.3.6.");
+      hypotheses.push(zones.length ? `Tirage thermique (§ 5.1.9.2) : zone ${zones.join(", ")}, dénivellation entre le rejet et la bouche la plus défavorisée ; il réduit la dépression admise (ou l'augmente en VMC inversée).` : "Tirage thermique non pris en compte (zone climatique non choisie) ; le § 5.1.9.2 recommande de le compter, surtout dans les immeubles hauts.");
+    }
     hypotheses.push(logement
       ? "Pertes linéaires : NF DTU 68.3 P1-1-1 § A.2.1 (k = 3·10⁶ pour les conduits lisses), appliquée aux sections non circulaires par leur diamètre hydraulique (§ A.2.2) à la vitesse réelle."
       : `Pertes linéaires : Colebrook-White, rugosité équivalente ${fmt(CALAGE.eps * 1000, 3)} mm calée sur la relation du NF DTU 68.3 P1-1-1 § A.2.1 (écart de ${fmt(CALAGE.ecartMax * 100, 0)} % au plus de 100 à 1 250 mm et de 2 à 8 m/s) ; aucun texte ne donne la rugosité d'une gaine de ventilation.`);
@@ -589,7 +782,7 @@
 
   const API = { SOURCE, RHO, NU, RESEAUX, APPAREILS, NOM_AMBIANCE, NOM_FORME, PARAMETRES_DEFAUT, CALAGE, DIAMETRES, RECT_EN1505,
     fmt, aire, perimetre, dh, libelle, vitesse, pdyn, rDTU, rColebrook, lambda, perteLineique, debitAncien, candidats, tient, proposer,
-    facteurFuite, classeSFP, sectionImposee, calculer };
+    facteurFuite, classeSFP, kFoisonnement, sectionImposee, calculer };
   if (enNode) module.exports = API;
   else racine.AERAU = API;
 })(typeof window !== "undefined" ? window : this);

@@ -1895,6 +1895,25 @@
       <button type="button" class="btn" id="debitOk" data-ico="succes">Reporter ce débit</button>`;
     }
   };
+  /* VMC collective autoréglable : NF DTU 68.3 P1-1-2 (juin 2013), relu le 2026-11-30 ; foisonnement :
+     NF DTU 68.3 P1-1-1 (juin 2013), § 5.1.8. */
+  D.VMC = {
+    source: "NF DTU 68.3 P1-1-2 (juin 2013), ventilation mécanique contrôlée autoréglable simple flux",
+    // § 5.1.1, tableau 1 : diamètre (mm) et débit (m3/h) donnant moins de 1 Pa/m, par partie du réseau
+    tableau1: {
+      terminal: [[80, 45], [125, 135], [160, 200]],
+      colonne: [[80, 45], [125, 135], [160, 200], [200, 450], [250, 800], [315, 1400], [355, 1800], [400, 2300]],
+      principal: [[200, 450], [250, 800], [315, 1400], [355, 1950], [400, 2300], [450, 3080], [500, 4100], [560, 5300], [630, 6750]]
+    },
+    vitesses: { terminal: 4, colonne: 5, principal: 6 },   // tableau 1, vitesse maximale (m/s)
+    perteMax: 1,                                           // § 5.1.1 : 1 Pa/m au plus
+    // NF DTU 68.3 P1-1-1 § 5.1.8 : coefficient k selon le nombre N de dispositifs temporisés (20 à 30 min) d'une colonne
+    foisonnement: [{ nMax: 3, k: 1 }, { nMax: 4, k: 0.8 }, { nMax: 5, k: 0.6 }, { nMax: null, k: 0.5 }],
+    fuites: { neuf: 0.12, joints: 0.05 },                  // § 5.1.5.1, part du débit foisonné de chaque bouche
+    entreesAir: 20,                                        // Pa, § 5.1.6.1 a et § B.3.3
+    tirage: { H1: 1, H2: 0.85, H3: 0.75 },                 // Pa par mètre de dénivellation, § 5.1.9.2
+    plageExemple: [50, 160]                                // Pa, exemple du § B.3.6 ; valeurs du fabricant à saisir
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = D;
   else racine.DONNEES_GV = D;
 })(typeof window !== "undefined" ? window : this);

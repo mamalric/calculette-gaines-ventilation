@@ -1,6 +1,6 @@
 # Calculette Gaines de ventilation (outil B27)
 
-> Dimensionnement des gaines des réseaux d'air (soufflage, reprise, extraction, air neuf, rejet) saisis sur un synoptique : sections, vitesses, pertes de charge linéaires et singulières selon l'annexe A du NF DTU 68.3 P1-1-1 (juin 2013), circuit le plus défavorisé, pression et puissance spécifique de chaque ventilateur, fuites, métré et note de calcul. Un agent peut calculer et produire la note : mêmes outils dans la page (window.B27 et WebMCP), en Node et par un serveur MCP local.
+> Dimensionnement des gaines des réseaux d'air (soufflage, reprise, extraction, air neuf, rejet) saisis sur un synoptique : sections, vitesses, pertes de charge linéaires et singulières selon l'annexe A du NF DTU 68.3 P1-1-1 (juin 2013), circuit le plus défavorisé, pression et puissance spécifique de chaque ventilateur, fuites, métré et note de calcul. VMC collective autoréglable selon le NF DTU 68.3 P1-1-2 : foisonnement par colonne, fuites forfaitaires, plage de dépression de l'extracteur aux débits maximal et minimal. Un agent peut calculer et produire la note : mêmes outils dans la page (window.B27 et WebMCP), en Node et par un serveur MCP local.
 
 Base URL: https://mamalric.github.io/calculette-gaines-ventilation/
 
@@ -8,15 +8,15 @@ Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le j
 
 ## Trois façons de piloter
 
-1. Agent qui pilote un navigateur : ouvrir la page, puis en JavaScript `B27.outils()` pour la liste et `await B27.appeler(nom, entree)` pour lancer un outil. Raccourcis : `B27.exemple()`, `B27.calculer(reseau)`, `B27.charger(reseau)`, `B27.lire()`, `B27.restaurer()`, `B27.note({ sortie: "ouvrir" })`. Dans un navigateur qui propose WebMCP, les mêmes outils sont déclarés par `document.modelContext.registerTool`.
-2. Agent qui exécute du code : télécharger `src/api_ia.js`, `src/aeraulique.js`, `src/singularites.js` et `src/donnees.js` dans un même dossier, puis `node -e "const IA = require('./api_ia.js'); console.log(JSON.stringify(IA.calculer(IA.exemple()).resume, null, 1))"`. Fonctions : `IA.catalogue()`, `IA.exemple()`, `IA.calculer(reseau)` (rend `{ reseau, resultat, resume }` : le réseau complété, le résultat brut du moteur et le résumé, seul à lire), `IA.debitReglementaire(local)`.
+1. Agent qui pilote un navigateur : ouvrir la page, puis en JavaScript `B27.outils()` pour la liste et `await B27.appeler(nom, entree)` pour lancer un outil. Raccourcis : `B27.exemple()` ou `B27.exemple("vmc")`, `B27.calculer(reseau)`, `B27.charger(reseau)`, `B27.lire()`, `B27.restaurer()`, `B27.note({ sortie: "ouvrir" })`. Dans un navigateur qui propose WebMCP, les mêmes outils sont déclarés par `document.modelContext.registerTool`.
+2. Agent qui exécute du code : télécharger `src/api_ia.js`, `src/aeraulique.js`, `src/singularites.js` et `src/donnees.js` dans un même dossier, puis `node -e "const IA = require('./api_ia.js'); console.log(JSON.stringify(IA.calculer(IA.exemple()).resume, null, 1))"`. Fonctions : `IA.catalogue()`, `IA.exemple()` ou `IA.exemple("vmc")`, `IA.calculer(reseau)` (rend `{ reseau, resultat, resume }` : le réseau complété, le résultat brut du moteur et le résumé, seul à lire), `IA.debitReglementaire(local)`.
 3. Serveur MCP local (transport stdio, MCP 2026-07-28 et 2025-11-25) : cloner le dépôt puis `claude mcp add gaines -- node <dossier>/src/mcp_serveur.js`.
 
 ## Outils
 
-- `gaines_catalogue` : réseaux, appareils, diamètres (NF EN 1506), sections rectangulaires (NF EN 1505), géométries de coudes, classes d'étanchéité et de puissance spécifique, pertes par défaut des composants.
-- `gaines_exemple` : un réseau complet au bon format (CTA de bureaux sur trois niveaux), à recopier.
-- `gaines_calculer { reseau }` : débits, sections, vitesses, pertes de charge, circuits les plus défavorisés, pression, puissance et SFP des ventilateurs, équilibrage des bouches, fuites, métré.
+- `gaines_catalogue` : réseaux, appareils, diamètres (NF EN 1506), sections rectangulaires (NF EN 1505), géométries de coudes, classes d'étanchéité et de puissance spécifique, pertes par défaut des composants, valeurs de la VMC collective (tableau 1, foisonnement, fuites, tirage).
+- `gaines_exemple { type }` : un réseau complet au bon format, à recopier : `cta` (CTA de bureaux sur trois niveaux, par défaut) ou `vmc` (VMC collective d'un immeuble R+4 de logements).
+- `gaines_calculer { reseau }` : débits, sections, vitesses, pertes de charge, circuits les plus défavorisés, pression, puissance et SFP des ventilateurs, équilibrage des bouches, fuites, métré ; en VMC collective, champ `vmc` (débits maximal et minimal, plages de dépression admises, colonnes et coefficient de foisonnement, pertes du réseau de chaque bouche).
 - `gaines_debit { mode, ... }` : débit réglementaire d'un local : pièces de service d'un logement (arrêté du 24 mars 1982), personnel d'un local de travail (Code du travail art. R. 4222-6), public et occupants non salariés (RSD type art. 64.1), sanitaires, linge et cuisines collectives (RSD type art. 64.2). Le RSD repris est le règlement type : celui du département peut différer.
 - Dans la page seulement : `gaines_lire`, `gaines_charger { reseau }`, `gaines_restaurer`, `gaines_note { affaire, sortie }`.
 
@@ -27,8 +27,9 @@ Chaque calcul rend un résumé : `conforme`, `verdict`, valeurs en unités expli
 Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `gaines_calculer`).
 
 - Réseau ramifié : `noeuds` (`id`, `type` : `source` pour un ventilateur, `noeud` pour une dérivation, `groupe` pour une bouche, une prise d'air neuf ou un rejet) et `troncons` (`de` côté ventilateur, `vers`, `longueur` développée en m). Les coordonnées `x`, `y` sont facultatives : la page dispose le synoptique.
-- Ventilateur : `appareil` `cta` (double flux : soufflage, reprise, air neuf, rejet), `caisson` (extraction, rejet) ou `insufflation` (air neuf, soufflage). Chaque tronçon qui part du ventilateur porte son `reseau` ; les tronçons suivants en héritent. `composants` liste les pertes internes `{ nom, cote, pa }` ; absents, valeurs par défaut du FD CEN/TR 16798-4.
+- Ventilateur : `appareil` `cta` (double flux : soufflage, reprise, air neuf, rejet), `caisson` (extraction, rejet), `insufflation` (air neuf, soufflage) ou `vmc` (caisson de VMC collective autoréglable de logements : extraction, rejet). Chaque tronçon qui part du ventilateur porte son `reseau` ; les tronçons suivants en héritent. `composants` liste les pertes internes `{ nom, cote, pa }` ; absents, valeurs par défaut du FD CEN/TR 16798-4.
 - Bouches : `debit` en m3/h, `nombre` de bouches identiques, `perte` propre en Pa (fabricant). La prise d'air neuf et le rejet prennent le débit de leur côté du ventilateur.
+- VMC collective (`appareil` `vmc`) : sur le caisson, `fuites` (`neuf` 12 %, `joints` 5 %, `autre` avec `tauxFuite` en %), `zone` (`H1`, `H2`, `H3` pour le tirage thermique), `dpMin` et `dpMax` (plage de pression des bouches, 50 et 160 Pa par défaut, valeurs de l'exemple du § B.3.6), `pvmc1` et `pvmc2` (dépression choisie aux débits maximal et minimal, contrôlée) ; sur chaque bouche, `debit` (maximal), `debitMin`, `temporisee`, `gaz`, et au besoin sa propre plage. Les colonnes sont les tronçons qui changent de niveau ; un tronçon de niveau en aval d'une colonne est un raccordement individuel. Sections du tableau 1 (1 Pa/m), 80 mm au moins.
 - Tés : `branche` (`direct` ou `derivation`) sur le tronçon qui part du nœud, quand le réseau n'a pas de coordonnées ; sinon la branche de plus fort débit est le passage direct.
 - Niveaux : `parametres.etages` du bas vers le haut avec leur `altitude` en m ; `etage` d'un nœud est l'indice du niveau.
 - Paramètres utiles : `usage` (`habitation` ou `tertiaire`), `critere` (`abaque`, `vitesse` ou `perte`), `ambiance` (`nr30`, `nr40`, `industriel`), `forme`, `hauteurMax`, `etancheite`, `rendement`.
@@ -45,6 +46,7 @@ Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `gaines
 - Ne jamais rendre une section ou une pression sans le verdict, les alertes et les valeurs prises par défaut.
 - Le critère de dimensionnement, le rendement et les pertes des composants sont des choix de l'ingénieur : les lui faire confirmer, et remplacer les valeurs par défaut par celles des fabricants.
 - Hors logement, le NF DTU 68.3 P1-1-1 est appliqué hors de son domaine (il vise les bâtiments d'habitation) : le dire.
+- VMC collective : rendre la plage de dépression admise aux deux débits, pas une seule pression ; la plage des bouches par défaut est celle d'un exemple du texte, à remplacer par celle du fabricant.
 - `charger` remplace le réseau saisi par l'utilisateur dans la page ; `restaurer` le remet.
 
 ## Documents

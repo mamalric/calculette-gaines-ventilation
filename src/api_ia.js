@@ -32,7 +32,7 @@
   function composantsDefaut(appareil, niveau) {
     const C = DON.COMPOSANTS, n = niveau || "normale";
     const c = (cle, cote, nom) => ({ nom: nom || C[cle].nom, cote, pa: C[cle].pa[n], ref: cle });
-    if (appareil === "caisson") return [];
+    if (appareil === "caisson" || appareil === "vmc") return [];
     if (appareil === "insufflation") return [c("filtre_f7", "soufflage"), c("batterie_chaude", "soufflage")];
     return [c("filtre_f7", "soufflage", "Filtre F7, air neuf"), c("recuperateur_h2", "soufflage", "Récupérateur de chaleur, côté air neuf"), c("batterie_chaude", "soufflage"), c("batterie_froide", "soufflage"),
       c("filtre_f7", "extraction", "Filtre, air repris"), c("recuperateur_h2", "extraction", "Récupérateur de chaleur, côté air repris")];
@@ -73,12 +73,22 @@
             properties: {
               id: { type: "string" }, nom: { type: "string" },
               type: { type: "string", enum: ["source", "noeud", "groupe"], description: "source : ventilateur ; noeud : dérivation ou coude ; groupe : bouche, prise d'air neuf ou rejet (extrémité)." },
-              appareil: { type: "string", enum: ENUM_APPAREIL, description: "Ventilateur : cta (double flux), caisson (extraction simple flux), insufflation." },
+              appareil: { type: "string", enum: ENUM_APPAREIL, description: "Ventilateur : cta (double flux), caisson (extraction simple flux), insufflation, vmc (caisson de VMC collective autoréglable de logements, NF DTU 68.3 P1-1-2 : foisonnement par colonne, fuites forfaitaires, sections du tableau 1, dépression de l'extracteur aux débits maximal et minimal)." },
+              fuites: { type: "string", enum: ["neuf", "joints", "autre"], default: "neuf", description: "Ventilateur vmc : fuites comptées au droit de chaque bouche (NF DTU 68.3 P1-1-2 § 5.1.5.1). neuf : 12 % du débit foisonné ; joints : 5 % (accessoires à joints de classe C au moins sur tout le réseau) ; autre : tauxFuite (démarche qualité sur l'étanchéité)." },
+              tauxFuite: { type: "number", minimum: 0, description: "Ventilateur vmc, fuites autre : taux de fuite en % du débit foisonné de chaque bouche." },
+              zone: { type: "string", enum: ["H1", "H2", "H3"], description: "Ventilateur vmc : zone climatique du tirage thermique (§ 5.1.9.2 : 1, 0,85 ou 0,75 Pa par mètre de dénivellation entre le rejet et la bouche la plus défavorisée). Absente : tirage non compté." },
+              dpMin: { type: "number", description: "Ventilateur ou bouche de VMC : bas de la plage de pression d'utilisation des bouches, Pa (fabricant). Défaut 50 Pa, valeur de l'exemple du § B.3.6 du NF DTU 68.3 P1-1-2." },
+              dpMax: { type: "number", description: "Ventilateur ou bouche de VMC : haut de la plage de pression d'utilisation des bouches, Pa (fabricant). Défaut 160 Pa, valeur de l'exemple du § B.3.6." },
+              pvmc1: { type: "number", description: "Ventilateur vmc : dépression choisie au débit maximal, Pa. Contrôlée contre l'inégalité (1) du § B.3.4 ; rend la pression vue par chaque bouche." },
+              pvmc2: { type: "number", description: "Ventilateur vmc : dépression choisie au débit minimal, Pa. Contrôlée contre l'inégalité (2) du § B.3.4." },
               composants: { type: "array", description: "Ventilateur : composants internes { nom, cote (soufflage ou extraction), pa }. Absent : valeurs par défaut du tableau 11 du FD CEN/TR 16798-4.", items: { type: "object", properties: { nom: { type: "string" }, cote: { type: "string", enum: ["soufflage", "extraction"] }, pa: { type: "number" } } } },
               rendement: { type: "number", description: "Ventilateur : rendement global." },
-              debit: { type: "number", description: "Bouche : débit en m3/h. Prise d'air neuf ou rejet : facultatif (par défaut le débit du côté du ventilateur)." },
+              debit: { type: "number", description: "Bouche : débit en m3/h (VMC : débit maximal de la bouche). Prise d'air neuf ou rejet : facultatif (par défaut le débit du côté du ventilateur)." },
+              debitMin: { type: "number", description: "Bouche de VMC bi-débit : débit minimal en m3/h. Absent : débit unique." },
+              temporisee: { type: "boolean", description: "Bouche de VMC dont le débit de pointe est temporisé (20 à 30 min) : entre dans le foisonnement de sa colonne (NF DTU 68.3 P1-1-1 § 5.1.8)." },
+              gaz: { type: "boolean", description: "Bouche de VMC raccordée à un appareil à gaz : pas de foisonnement dans sa colonne (NF DTU 68.3 P1-1-1 § 5.1.8)." },
               nombre: { type: "integer", minimum: 1, description: "Bouche : nombre de bouches identiques." },
-              perte: { type: "number", description: "Bouche : perte propre en Pa (fabricant). Absente : tableau 11 du FD CEN/TR 16798-4." },
+              perte: { type: "number", description: "Bouche : perte propre en Pa (fabricant). Absente : tableau 11 du FD CEN/TR 16798-4. Non utilisée en VMC : la bouche est contrôlée par sa plage de pression (dpMin, dpMax)." },
               rejetVertical: { type: "boolean", description: "Rejet en logement : false si le jet ne peut pas être dirigé vers le haut (+20 Pa, NF DTU 68.3 P1-1-1 § 5.1.11)." },
               logement: { type: "boolean", description: "Nœud en logement : entrée de logement, l'aval est la partie individuelle (4 m/s)." },
               etage: { type: "integer", minimum: 0, description: "Indice du niveau dans parametres.etages." },
@@ -123,6 +133,7 @@
     if (p.etancheite != null) verif(p.etancheite, Object.keys(DON.ETANCHEITE.classes), "parametres.etancheite");
     r.noeuds = Array.isArray(r.noeuds) ? r.noeuds : []; r.troncons = Array.isArray(r.troncons) ? r.troncons : [];
     const ids = new Set();
+    let vmc = false;
     for (const n of r.noeuds) {
       if (!n.id) { erreurs.push("Un nœud sans id."); continue; }
       if (ids.has(n.id)) erreurs.push(`Nœud ${n.id} en double.`); ids.add(n.id);
@@ -134,6 +145,14 @@
         verif(n.appareil, ENUM_APPAREIL, `noeuds[${n.id}].appareil`);
         if (!Array.isArray(n.composants)) { n.composants = composantsDefaut(n.appareil, p.niveauComposants); ajouts.push(`${n.id}.composants : valeurs du FD CEN/TR 16798-4 tableau 11 (${n.composants.map(c => c.nom + " " + c.pa + " Pa").join(", ") || "aucun"})`); }
         if (!n.nom) n.nom = n.id;
+        if (n.appareil === "vmc") {
+          verif(n.fuites, ["neuf", "joints", "autre"], `noeuds[${n.id}].fuites`); verif(n.zone, ["H1", "H2", "H3"], `noeuds[${n.id}].zone`);
+          if (!n.fuites) { n.fuites = "neuf"; ajouts.push(`${n.id}.fuites = neuf : 12 % du débit foisonné de chaque bouche (NF DTU 68.3 P1-1-2 § 5.1.5.1)`); }
+          if (n.fuites === "autre" && !(Number(n.tauxFuite) >= 0)) { n.tauxFuite = 12; ajouts.push(`${n.id}.tauxFuite = 12 % (défaut)`); }
+          if (n.dpMin == null || n.dpMax == null) ajouts.push(`${n.id} : plage de pression des bouches ${n.dpMin ?? DON.VMC.plageExemple[0]} à ${n.dpMax ?? DON.VMC.plageExemple[1]} Pa (exemple du § B.3.6, à remplacer par celle du fabricant)`);
+          if (!n.zone) ajouts.push(`${n.id} : tirage thermique non compté (zone absente)`);
+          vmc = true;
+        }
       }
       if (n.type === "groupe") n.seul = true;
     }
@@ -149,10 +168,15 @@
       const a = r.noeuds.find(n => n.id === t.de);
       if (a && a.type === "source" && !t.reseau) {
         const deja = new Set(r.troncons.filter(u => u.de === a.id && u.reseau).map(u => u.reseau));
-        const ordre = { cta: ["soufflage", "reprise", "air_neuf", "rejet"], caisson: ["extraction", "rejet"], insufflation: ["air_neuf", "soufflage"] }[a.appareil] || ["soufflage"];
+        const ordre = (A.APPAREILS[a.appareil] || A.APPAREILS.cta).reseaux;
         t.reseau = ordre.find(x => !deja.has(x)) || ordre[0];
         ajouts.push(`${t.id}.reseau = ${t.reseau} (déduit de l'ordre des départs : à vérifier)`);
       }
+    }
+    if (vmc && (!entree.parametres || entree.parametres.usage === undefined)) {
+      p.usage = "habitation";
+      const i = ajouts.indexOf(`parametres.usage = ${JSON.stringify(A.PARAMETRES_DEFAUT.usage)} (défaut)`);
+      ajouts.splice(i < 0 ? ajouts.length : i, i < 0 ? 0 : 1, "parametres.usage = habitation (VMC collective de logements)");
     }
     return { reseau: r, ajouts, erreurs };
   }
@@ -167,13 +191,28 @@
     const ventilateurs = [];
     for (const s of Object.values(res.systemes)) for (const [cote, x] of Object.entries(s.cotes))
       ventilateurs.push({ id: s.id, nom: s.nom, appareil: s.appareil, cote, q_m3h: arr(x.q, 1), p_reseaux_pa: arr(x.pReseau, 1), circuits: x.details.map(d => ({ reseau: d.reseau, p_pa: arr(d.p, 1), bouche: nom(d.noeud) })), p_composants_pa: arr(x.pComposants, 1), p_totale_pa: arr(x.pTotale, 1), rendement: x.rendement, puissance_kw: arr(x.puissance != null ? x.puissance / 1000 : null), sfp_w_par_m3s: arr(x.sfp, 0), classe_sfp: x.classeSfp });
+    const plage = w => w && w[0] <= w[1] + 1e-9 ? [arr(w[0], 1), arr(w[1], 1)] : null;
+    const vmc = Object.values(res.systemes).filter(s => s.vmc).map(s => { const v = s.vmc; return {
+      id: s.id, nom: s.nom, fuites: v.mode, taux_fuite_pct: arr(v.taux * 100, 1), zone: v.zone,
+      q_debit_max_m3h: arr(v.Q1, 1), q_debit_min_m3h: arr(v.Q2, 1),
+      depression_admise_debit_max_pa: plage(v.w1), depression_admise_debit_min_pa: plage(v.w2), depression_constante_pa: plage(v.wc),
+      depression_choisie_pa: v.pvmc1 != null || v.pvmc2 != null ? { debit_max: v.pvmc1, debit_min: v.pvmc2 } : null,
+      rejet_pa: arr(v.rejet, 1),
+      colonnes: v.colonnes.map(c => ({ nom: c.nom, bouches: c.nb, temporisees: c.N, k: c.k, gaz: c.gaz, q_max_m3h: arr(c.qMax, 1), q_foisonne_m3h: arr(c.qFoisonne, 1) })),
+      bouches: v.bouches.map(x => ({ id: x.id, nom: x.nom, colonne: x.colonne ? (v.colonnes.find(c => c.cle === x.colonne) || {}).nom || x.colonne : null, q_max_m3h: arr(x.QM, 1), q_min_m3h: arr(x.Qm, 1), q_foisonne_m3h: arr(x.Qdf, 1), fuite_m3h: arr(x.fuite, 2),
+        dp_reseau_debit_max_pa: arr(x.DP1, 1), dp_reseau_debit_min_pa: arr(x.DP2, 1), plage_bouche_pa: [x.dpMin, x.dpMax],
+        ...(x.dpBouche1 ? { dp_bouche_debit_max_pa: x.dpBouche1.map(y => arr(y, 1)), ok_debit_max: x.ok1 } : {}), ...(x.dpBouche2 ? { dp_bouche_debit_min_pa: x.dpBouche2.map(y => arr(y, 1)), ok_debit_min: x.ok2 } : {}) }))
+    }; });
+    const motVmc = v => `${v.nom} : dépression admise ${v.depression_admise_debit_max_pa ? v.depression_admise_debit_max_pa.join(" à ") + " Pa" : "aucune"} au débit maximal, ${v.depression_admise_debit_min_pa ? v.depression_admise_debit_min_pa.join(" à ") + " Pa" : "aucune"} au débit minimal`;
     const verdict = erreurs.length ? `Réseau invalide : ${erreurs[0]}` :
       (ventilateurs.length ? ventilateurs.map(v => `${v.nom} ${v.cote} ${v.q_m3h} m3/h sous ${v.p_totale_pa} Pa`).join(" ; ") : "Aucun réseau raccordé à un ventilateur") +
+      (vmc.length ? " ; " + vmc.map(motVmc).join(" ; ") : "") +
       (hautes.length ? ` ; ${hautes.length} alerte(s) à traiter.` : " ; aucune alerte bloquante.");
     return {
       conforme, verdict,
       methode: { pertes_singulieres: "NF DTU 68.3 P1-1-1 (juin 2013), annexe A", pertes_lineaires: res.methode === "dtu" ? "NF DTU 68.3 P1-1-1 § A.2.1" : `Colebrook-White, rugosité calée sur le § A.2.1 : ${arr(A.CALAGE.eps * 1000, 4)} mm`, critere: r.parametres.critere, usage: r.parametres.usage },
       ventilateurs,
+      ...(vmc.length ? { vmc } : {}),
       troncons: r.troncons.filter(t => res.troncons[t.id]).map(t => { const x = res.troncons[t.id]; return { id: t.id, de: t.de, vers: t.vers, reseau: x.reseau, q_m3h: arr(x.q, 1), fuite_m3h: arr(x.fuite, 2), section: x.section ? A.libelle(x.section) : null, regle: x.regle, v_ms: arr(x.v, 2), R_pa_par_m: arr(x.R, 3), L_m: x.L, dp_lineaire_pa: arr(x.dpLin, 2), singulieres: x.singulieres.map(z => ({ nom: z.nom, zeta: arr(z.zeta, 3), dp_pa: arr(z.dp, 2) })), dp_pa: arr(x.dp, 2) }; }),
       bouches: r.noeuds.filter(n => res.noeuds[n.id]).map(n => { const x = res.noeuds[n.id]; return { id: n.id, nom: n.nom || n.id, reseau: x.reseau, q_m3h: arr(x.q, 1), perte_pa: arr(x.perte, 1), p_circuit_pa: arr(x.p, 1), a_equilibrer_pa: arr(x.exces, 1) }; }),
       metre: res.metre.map(m => ({ section: m.section, forme: m.forme, longueur_m: arr(m.L, 2), surface_m2: arr(m.surface, 2), reseaux: m.reseaux })),
@@ -189,8 +228,9 @@
     return { reseau: c.reseau, resultat, resume: resume(c.reseau, resultat, c) };
   }
 
-  /* ------------------------------------------------------------------ exemple : CTA de bureaux R+1 */
-  function exemple() {
+  /* ------------------------------------------------------------------ exemples : CTA de bureaux R+1, VMC collective */
+  function exemple(type) {
+    if (type === "vmc") return exempleVmc();
     return {
       projet: "Exemple, bureaux R+1",
       parametres: { usage: "tertiaire", critere: "abaque", ambiance: "nr30", forme: "circulaire", etages: [{ nom: "RDC", altitude: 0 }, { nom: "R+1", altitude: 3.5 }, { nom: "Terrasse", altitude: 7 }] },
@@ -234,6 +274,50 @@
     };
   }
 
+  // VMC collective autoréglable d'un immeuble R+4 de logements T3 : une colonne de cuisines à débit de pointe
+  // temporisé (105 et 45 m3/h, arrêté du 24 mars 1982 modifié, art. 3 et 4), une colonne de salles d'eau, chaque
+  // logement y raccordant sa salle de bains (30 m3/h) et son WC (15 m3/h) ; caisson et rejet en terrasse.
+  function exempleVmc() {
+    const etages = ["RDC", "R+1", "R+2", "R+3", "R+4", "Terrasse"].map((nom, i) => ({ nom, altitude: 3 * i }));
+    const noeuds = [
+      { id: "V1", nom: "Caisson VMC", type: "source", appareil: "vmc", etage: 5, fuites: "neuf", zone: "H1" },
+      { id: "RJ", nom: "Rejet", type: "groupe", etage: 5, hauteur: 1 },
+      { id: "HA", nom: "Colonne cuisines", type: "noeud", etage: 5 }, { id: "HB", nom: "Colonne salles d'eau", type: "noeud", etage: 5 }
+    ];
+    const troncons = [
+      { id: "T1", de: "V1", vers: "HA", reseau: "extraction", longueur: 3, coudes90: 1 },
+      { id: "T2", de: "HA", vers: "HB", longueur: 6, branche: "direct" },
+      { id: "TR", de: "V1", vers: "RJ", reseau: "rejet", longueur: 1 }
+    ];
+    let k = 2;
+    for (const [c, tete] of [["A", "HA"], ["B", "HB"]]) {
+      let haut = tete;
+      for (let e = 4; e >= 0; e--) {
+        const nd = c + e, ln = e === 4 ? 1 : 3;
+        noeuds.push({ id: nd, type: "noeud", etage: e, hauteur: 2.5 });
+        // té de colonne : la colonne passe tout droit, le raccordement d'étage part en dérivation
+        troncons.push({ id: "T" + (++k), de: haut, vers: nd, longueur: ln, ...(haut === tete ? { branche: c === "A" ? "derivation" : undefined, coudes90: 1 } : { branche: "direct" }) });
+        const der = e > 0 ? { branche: "derivation" } : {};
+        haut = nd;
+        if (c === "A") {
+          noeuds.push({ id: "CU" + e, nom: "Cuisine " + etages[e].nom, type: "groupe", etage: e, hauteur: 2.2, debit: 105, debitMin: 45, temporisee: true });
+          troncons.push({ id: "T" + (++k), de: nd, vers: "CU" + e, longueur: 2.5, coudes90: 1, ...der });
+          continue;
+        }
+        // salle de bains et WC d'un même logement : un raccordement individuel, puis un té dans le logement
+        const lg = "L" + e;
+        noeuds.push({ id: lg, nom: "Logement " + etages[e].nom, type: "noeud", etage: e, hauteur: 2.5, logement: true },
+          { id: "SB" + e, nom: "Salle de bains " + etages[e].nom, type: "groupe", etage: e, hauteur: 2.2, debit: 30 },
+          { id: "WC" + e, nom: "WC " + etages[e].nom, type: "groupe", etage: e, hauteur: 2.2, debit: 15 });
+        troncons.push({ id: "T" + (++k), de: nd, vers: lg, longueur: 1.5, ...der },
+          { id: "T" + (++k), de: lg, vers: "SB" + e, longueur: 1.5, coudes90: 1, branche: "derivation" },
+          { id: "T" + (++k), de: lg, vers: "WC" + e, longueur: 3, coudes90: 1, branche: "direct" });
+      }
+    }
+    for (const t of troncons) if (t.branche === undefined) delete t.branche;
+    return { projet: "Exemple, VMC collective de 5 logements T3", parametres: { usage: "habitation", etages }, noeuds, troncons };
+  }
+
   /* ------------------------------------------------------------------ catalogue */
   function catalogue() {
     const SING = charge("./singularites.js", "SINGULARITES_GV");
@@ -249,6 +333,9 @@
       classes_etancheite: Object.entries(DON.ETANCHEITE.classes).map(([id, c]) => ({ id, facteur: `${c.K} x p^${DON.ETANCHEITE.exposant} l/(s.m2)` })),
       classes_sfp: DON.SFP.classes,
       rayons_coudes: SING ? SING.RAYONS : [],
+      vmc_collective: { source: DON.VMC.source, sections_tableau_1: DON.VMC.tableau1, vitesses_max_ms: DON.VMC.vitesses, perte_max_pa_par_m: DON.VMC.perteMax,
+        foisonnement: "NF DTU 68.3 P1-1-1 § 5.1.8 : " + DON.VMC.foisonnement.map(f => (f.nMax == null ? "au-delà" : "N <= " + f.nMax) + " : k = " + f.k).join(" ; "),
+        fuites: DON.VMC.fuites, entrees_air_pa: DON.VMC.entreesAir, tirage_pa_par_m: DON.VMC.tirage, plage_bouches_exemple_pa: DON.VMC.plageExemple },
       composants_tableau_11: Object.entries(DON.COMPOSANTS).filter(([k]) => k !== "source").map(([id, c]) => ({ id, nom: c.nom, pa: c.pa }))
     };
   }
@@ -270,10 +357,10 @@
         description: "Rend les réseaux (soufflage, reprise, extraction, air neuf, rejet), les appareils et leurs composants par défaut, les diamètres (NF EN 1506), rectangles (NF EN 1505) et oblongs, les ambiances, les classes d'étanchéité et de puissance spécifique, les géométries de coudes. À lire avant de saisir un réseau.",
         inputSchema: sansEntree, executer: () => catalogue() },
       { name: "gaines_exemple", title: "Exemple de réseau", lieu: "partout", lecture: true,
-        description: "Rend un réseau complet (CTA double flux de bureaux sur deux niveaux, soufflage, reprise, air neuf et rejet) au format attendu par gaines_calculer : modèle à recopier.",
-        inputSchema: sansEntree, executer: () => exemple() },
+        description: "Rend un réseau complet au format attendu par gaines_calculer, modèle à recopier : type cta (défaut), CTA double flux de bureaux sur deux niveaux, soufflage, reprise, air neuf et rejet ; type vmc, VMC collective autoréglable d'un immeuble R+4 de logements (colonne de cuisines temporisées, colonne de salles de bains et WC, caisson et rejet en terrasse).",
+        inputSchema: { type: "object", properties: { type: { type: "string", enum: ["cta", "vmc"], default: "cta" } }, additionalProperties: false }, executer: a => exemple(a && a.type) },
       { name: "gaines_calculer", title: "Dimensionner les gaines (NF DTU 68.3 P1-1-1, annexe A)", lieu: "partout", lecture: true,
-        description: "Dimensionne les gaines du réseau : débits, sections proposées ou contrôlées, vitesses, pertes linéaires et singulières, circuit le plus défavorisé de chaque réseau, pression, puissance et classe SFP de chaque ventilateur, excédent à équilibrer par bouche, fuites et métré. Rend conforme, verdict, alertes citées, hypothèses et valeurs prises par défaut. Ne modifie rien.",
+        description: "Dimensionne les gaines du réseau : débits, sections proposées ou contrôlées, vitesses, pertes linéaires et singulières, circuit le plus défavorisé de chaque réseau, pression, puissance et classe SFP de chaque ventilateur, excédent à équilibrer par bouche, fuites et métré. VMC collective (appareil vmc) : foisonnement par colonne, fuites forfaitaires, sections du tableau 1 et plages de dépression admises pour l'extracteur aux débits maximal et minimal (NF DTU 68.3 P1-1-2, annexe B), dans le champ vmc. Rend conforme, verdict, alertes citées, hypothèses et valeurs prises par défaut. Ne modifie rien.",
         inputSchema: { type: "object", required: ["reseau"], properties: { reseau: schema() } }, executer: a => calculer(a && a.reseau).resume },
       { name: "gaines_debit", title: "Débit réglementaire d'un local", lieu: "partout", lecture: true,
         description: "Rend le débit d'air réglementaire d'un local, avec l'article du texte : pièce de service d'un logement (arrêté du 24 mars 1982 modifié, art. 3 et 4), local de travail pour le personnel (Code du travail art. R. 4222-6), local recevant des personnes sans activité salariée (règlement sanitaire départemental type, art. 64.1), sanitaires, linge ou cuisine collective (art. 64.2). Le RSD repris est le règlement type : celui du département peut différer. Valeurs admises : voir le schéma d'entrée.",
@@ -364,7 +451,7 @@
     };
     racine.B27 = {
       convention: CONVENTION, outil: OUTIL,
-      aide: `Calculette pilotable : B27.outils() liste les outils, B27.appeler(nom, entree) en lance un ; raccourcis B27.exemple(), B27.calculer(reseau), B27.charger(reseau), B27.lire(), B27.note(). Description complète : B27.decrire() ou ${OUTIL.url}b27-outil.json.`,
+      aide: `Calculette pilotable : B27.outils() liste les outils, B27.appeler(nom, entree) en lance un ; raccourcis B27.exemple() ou B27.exemple("vmc"), B27.calculer(reseau), B27.charger(reseau), B27.lire(), B27.note(). Description complète : B27.decrire() ou ${OUTIL.url}b27-outil.json.`,
       decrire: description, outils: () => liste.map(publie), appeler, catalogue, exemple,
       calculer: reseau => calculer(reseau).resume,
       lire: () => actions.lire({}), charger: reseau => actions.charger({ reseau }), restaurer: () => actions.restaurer({}),

@@ -37,7 +37,7 @@
   <span class="logo" data-ico="vent" data-ico-taille="20"></span>
   <div class="titre">
     <h1>Dimensionnement des gaines de ventilation</h1>
-    <span class="sub">Sections, vitesses et pertes de charge des réseaux d'air, selon l'annexe A du NF DTU 68.3 P1-1-1 (juin 2013)</span>
+    <span class="sub">Sections, vitesses et pertes de charge des réseaux d'air, selon les NF DTU 68.3 P1-1-1 et P1-1-2 (juin 2013)</span>
   </div>
   <span class="espace"></span>
   <div class="actions noprint">
@@ -98,7 +98,7 @@
     <div class="grille">
       <div>
         <div class="panel">
-          <h2 data-ico="dossier">Projet<span class="droite"><button type="button" class="btn sec petit" id="bExemple" data-ico="ampoule" title="Charger une CTA de bureaux d'exemple">Exemple</button><button type="button" class="btn sec petit" id="bNouveau" data-ico="nouveau">Nouveau</button></span></h2>
+          <h2 data-ico="dossier">Projet<span class="droite"><button type="button" class="btn sec petit" id="bExemple" data-ico="ampoule" title="Charger une CTA de bureaux d'exemple">Exemple CTA</button><button type="button" class="btn sec petit" id="bExempleVmc" data-ico="immeuble" title="Charger une VMC collective de logements d'exemple">Exemple VMC</button><button type="button" class="btn sec petit" id="bNouveau" data-ico="nouveau">Nouveau</button></span></h2>
           <div class="body" id="formAffaire"></div>
         </div>
         <div class="panel">
@@ -206,6 +206,10 @@
     <div class="panel">
       <h2 data-ico="ventilateur">Ventilateurs</h2>
       <div class="body"><div class="tableau"><table class="res" id="tabVentil"></table></div><p class="hint" id="aideVentil"></p></div>
+    </div>
+    <div class="panel" id="panVmc" hidden>
+      <h2 data-ico="immeuble">VMC collective : débits et dépression</h2>
+      <div class="body" id="blocVmc"></div>
     </div>
     <div class="panel">
       <h2 data-ico="jauge">Circuits les plus défavorisés<span class="droite"><button type="button" class="btn sec petit" id="bVoirCritique" data-ico="reseau">Voir sur le synoptique</button></span></h2>

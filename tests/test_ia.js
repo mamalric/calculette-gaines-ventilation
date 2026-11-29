@@ -44,6 +44,32 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
     assert.ok(r.troncons.every(t => t.section), "une section par tronçon");
     assert.ok(r.hypotheses.some(h => /hors de son domaine/.test(h)), "domaine du DTU rappelé hors logement");
   });
+  await test("exemple VMC : conforme, foisonnement, plages de dépression dans le résumé", () => {
+    const r = IA.calculer(IA.exemple("vmc")).resume;
+    assert.strictEqual(r.conforme, true, r.verdict);
+    assert.strictEqual(r.vmc.length, 1);
+    const v = r.vmc[0], cu = v.colonnes.find(c => c.nom === "Colonne cuisines");
+    assert.deepStrictEqual([cu.temporisees, cu.k], [5, 0.6]);
+    proche(v.q_debit_max_m3h, (5 * (0.6 * 105 + 0.4 * 45) + 5 * 45) * 1.12, 0.05, "débit maximal");
+    proche(v.q_debit_min_m3h, (5 * 45 + 5 * 45) * 1.12, 0.05, "débit minimal");
+    assert.ok(v.depression_admise_debit_max_pa && v.depression_admise_debit_min_pa, "plages non vides");
+    proche(r.ventilateurs[0].p_totale_pa, v.depression_admise_debit_max_pa[0], 0.05, "pression du caisson : borne basse au débit maximal");
+    assert.ok(/dépression admise/.test(r.verdict));
+    assert.ok(r.troncons.every(t => !/^Ø (63|50)$/.test(t.section)), "pas de diamètre sous 80 mm");
+    assert.deepStrictEqual(IA.composantsDefaut("vmc"), []);
+  });
+  await test("VMC : départs du caisson déduits, usage habitation et fuites par défaut signalés", () => {
+    const e = IA.exemple("vmc");
+    delete e.parametres.usage; delete e.noeuds[0].fuites;
+    for (const t of e.troncons) delete t.reseau;
+    const c = IA.completer(e);
+    assert.deepStrictEqual(c.erreurs, []);
+    assert.strictEqual(c.reseau.parametres.usage, "habitation");
+    assert.deepStrictEqual(c.reseau.troncons.filter(t => t.de === "V1").map(t => t.reseau), ["extraction", "rejet"]);
+    assert.ok(c.ajouts.some(a => /usage = habitation/.test(a)) && c.ajouts.some(a => /fuites = neuf/.test(a)));
+    const f = IA.completer({ ...IA.exemple("vmc"), noeuds: IA.exemple("vmc").noeuds.map((n, i) => i ? n : { ...n, fuites: "parfois" }) });
+    assert.ok(f.erreurs.some(x => /parfois/.test(x) && /joints/.test(x)));
+  });
   await test("réseau incomplet : erreurs lisibles, rien n'est inventé", () => {
     const r = IA.calculer({ parametres: { critere: "magique" }, noeuds: [{ id: "V", type: "source" }, { id: "B", type: "groupe" }], troncons: [{ id: "T1", de: "V", vers: "X" }] }).resume;
     assert.strictEqual(r.conforme, false);

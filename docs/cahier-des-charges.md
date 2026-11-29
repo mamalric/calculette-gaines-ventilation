@@ -99,8 +99,8 @@ Avec une hauteur imposée, l'outil retient la section la plus plate qui respecte
 - Sections oblongues : coefficients ζ du rectangle de mêmes côtés ; dimensions prises dans les tableaux de l'ancien standard, sans norme lue.
 - Tés : passage direct quand le tronçon continue dans l'axe sur le synoptique ; sans coordonnées, la branche saisie, sinon celle de plus fort débit.
 - Accessoires (clapet, registre, silencieux, batterie terminale) : perte du fabricant à saisir ; silencieux par défaut au tableau 11 du FD CEN/TR 16798-4 ; un accessoire sans perte est signalé.
+- Version 2, VMC collective, codée et vérifiée le 2026-11-30 (NF DTU 68.3 P1-1-2 relu, exemple de l'annexe C retrouvé). Lectures retenues, rappelées dans la note : raccordement individuel au débit maximal de ses bouches majoré de leur fuite, sans foisonnement ; tronçon de niveau en aval d'une colonne compté comme raccordement individuel ; 80 mm au moins ; plage des bouches par défaut 50 à 160 Pa (exemple du § B.3.6) ; dénivellation du tirage entre le rejet et la bouche la plus défavorisée. Bouches hygroréglables hors champ : le NF DTU 68.3 P1-1-2 vise la VMC autoréglable.
 
 ## Reste à trancher
 
-- Version 2 : VMC collective (NF DTU 68.3 P1-1-2).
 - Aide au débit : le RSD repris est le règlement type (circulaire du 9 août 1978 modifiée, art. 64), relu le 2026-11-29 ; le RSD du département de chaque affaire reste à vérifier. La colonne avec ou sans interdiction de fumer est laissée au choix de l'ingénieur, faute d'avoir lu le texte sur l'interdiction de fumer.
