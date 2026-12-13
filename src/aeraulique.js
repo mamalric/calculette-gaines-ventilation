@@ -30,9 +30,10 @@
   const K_DTU = DON.K_DTU;               // § A.2.1 : coefficient k selon le conduit
 
   /* ------------------------------------------------------------------ formats */
+  const FORMATS = {};   // un formateur par nombre de décimales : toLocaleString le recrée à chaque appel
   function fmt(x, d) {
     if (x == null || !isFinite(x)) return "-";
-    return Number(x).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+    return (FORMATS[d] || (FORMATS[d] = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }))).format(Number(x));
   }
   const num = (x, d = 0) => { const v = Number(x); return isFinite(v) ? v : d; };
 
@@ -144,7 +145,14 @@
   /* Débit admis par l'ancien standard pour une section et une ambiance (nr30, nr40, industriel), en
      m3/h, ou null si la section n'y figure pas. Hors des tableaux, la vitesse admise de la section
      la plus proche (plus petite ou plus grande) est reprise : extrapolation signalée. */
+  // débit admis d'une section : mémorisé, un grand réseau le redemande des milliers de fois
+  const ADMIS = new Map();
   function debitAncien(s, amb) {
+    const k = amb + "|" + s.forme + "|" + s.d + "|" + s.l + "|" + s.h;
+    if (!ADMIS.has(k)) ADMIS.set(k, debitTableau(s, amb));
+    return ADMIS.get(k);
+  }
+  function debitTableau(s, amb) {
     const A = DON.ANCIEN;
     const col = { nr30: 0, nr40: 1, industriel: 2 }[amb];
     if (col == null) return null;
@@ -228,6 +236,28 @@
     const plate = (forme === "rectangulaire" || forme === "oblong") && ctx.rectangle === "plate";
     ok.sort((a, b) => plate ? (a.s.h - b.s.h) || (aire(a.s) - aire(b.s)) : (aire(a.s) - aire(b.s)) || (perimetre(a.s) - perimetre(b.s)));
     return ok[0];
+  }
+
+  /* Règle "mixte" : circulaire jusqu'au diamètre seuil (200 mm), au-delà rectangulaire la plus plate, dans la
+     hauteur de la règle (200 mm) ; si aucune ne tient, la hauteur admise suivante est prise et signalée. Une
+     hauteur disponible saisie (projet ou tronçon) prime. */
+  function proposerMixte(q, ctx, seuil, plat, dmin) {
+    const lim = ctx.hauteurMax > 0 ? ctx.hauteurMax : 0;
+    let rond = proposer("circulaire", q, ctx);
+    // plancher de diamètre : on ne descend pas sous le plus petit conduit que le projet veut poser
+    if (rond && rond.s.d < dmin) {
+      const g = candidats("circulaire", ctx).find(x => x.d >= dmin);
+      if (g) rond = { s: g, t: tient(g, q, ctx) };
+    }
+    if (rond && rond.s.d <= seuil) return rond;
+    const haut = lim ? Math.min(plat, lim) : plat;
+    const pr = proposer("rectangulaire", q, { ...ctx, rectangle: "plate", hauteurMax: haut });
+    if (pr) return pr;
+    for (let h = haut + 50; h <= (lim || 2000); h += 50) {
+      const x = proposer("rectangulaire", q, { ...ctx, rectangle: "plate", hauteurMax: h });
+      if (x) return { s: x.s, t: x.t, depasse: true };
+    }
+    return rond;
   }
 
   /* ------------------------------------------------------------------ fuites et ventilateur */
@@ -457,23 +487,26 @@
 
       for (const id in infos) {
         const x = infos[id], t = x.t, q = qDe[id], type = typeTroncon(t);
-        const forme = t.forme || p.forme || "circulaire";
+        // règle mixte du projet : les colonnes restent circulaires, sauf forme choisie sur le tronçon
+        const voulue = t.forme || p.forme || "circulaire";
+        const mixte = voulue === "mixte" && !(estVmc(x.systeme));
+        const forme = voulue === "mixte" ? "circulaire" : voulue;
         const ctx = ctxDe(t, type);
-        let s = null, regle = "", impose = false, ext = false;
+        let s = null, regle = "", impose = false, ext = false, depasse = false;
         if (sectionImposee(t)) {
           s = sectionImposee(t); impose = true;
           const c = tient(s, q, ctx);
           regle = c.ok ? "imposée" : "imposée, au-delà du critère";
           ext = !!c.extrapole;
         } else if (q > 0) {
-          const pr = proposer(forme, q, ctx);
-          if (pr) { s = pr.s; regle = pr.t.regle; ext = !!pr.t.extrapole; }
+          const pr = mixte ? proposerMixte(q, ctx, type === "colonne" ? Infinity : num(p.seuil, 200), num(p.plat, 200), num(p.dmin, 125)) : proposer(forme, q, ctx);
+          if (pr) { s = pr.s; regle = pr.t.regle; ext = !!pr.t.extrapole; depasse = !!pr.depasse; }
         }
         const v = s ? vitesse(s, q) : null;
         const flexible = s && s.forme === "flexible";
         let r = 0;
         if (s && q > 0) r = flexible ? 0 : perteLineique(s, q, ctx.methode, ctx.materiau);
-        out[id] = { id, reseau: x.reseau, systeme: x.systeme, type, q, qFuite: sommeFuites(t), fuite: fuites[id] || 0, section: s, forme: s ? s.forme : forme, impose, regle, extrapole: ext, ctx,
+        out[id] = { id, reseau: x.reseau, systeme: x.systeme, type, q, qFuite: sommeFuites(t), fuite: fuites[id] || 0, section: s, forme: s ? s.forme : forme, impose, regle, extrapole: ext, depasse, ctx,
           v, aire: s ? aire(s) : null, dh: s ? dh(s) : null, R: r, L: num(t.longueur), surface: s ? perimetre(s) * num(t.longueur) : 0 };
       }
       // VMC : colonne foisonnée à diamètre constant sur ses trois niveaux les plus défavorisés (NF DTU 68.3 P1-1-1 § 5.1.8)
@@ -519,8 +552,15 @@
           if (freres.length > 1) {
             const qId = i => (out[i] ? out[i].q : 0);
             const autres = freres.filter(f => f.id !== id).map(f => ({ s: out[f.id] && out[f.id].section, q: qId(f.id), branche: brancheDe(f, par, qId) }));
-            const z = SING.te({ sens, branche: brancheDe(t, par, qId), sCommun: op.section, sBranche: s, qCommun: op.q, qBranche: o.q, freres: autres });
-            o.singulieres.push({ nom: z.nom, zeta: z.zeta, dp: z.zeta * pdyn(z.vRef === "commun" ? op.v : o.v), vRef: z.vRef, source: z.source, approx: z.approx });
+            const z = SING.te({ sens, branche: brancheDe(t, par, qId), angle: anglePiquage(t), sCommun: op.section, sBranche: s, qCommun: op.q, qBranche: o.q, freres: autres });
+            const x = { nom: z.nom, zeta: z.zeta, dp: z.zeta * pdyn(z.vRef === "commun" ? op.v : o.v), vRef: z.vRef, source: z.source, approx: z.approx };
+            if (z.piquage45) x.piquage45 = true;
+            if (z.garde90) {
+              x.garde90 = z.garde90;
+              // saisi sur le tronçon : signalé sur lui ; réglage du projet : une seule alerte pour tous
+              if (Number(t.piquage) === 45) x.approx = (x.approx ? x.approx + " " : "") + SING.GARDE_90[z.garde90];
+            }
+            o.singulieres.push(x);
           } else {
             // dans le sens de l'air : du tronçon parent vers celui-ci à l'aller, de celui-ci vers le parent au retour
             const aller = sens === "aller";
@@ -564,9 +604,16 @@
       if (r === "rejet" && logement && n.rejetVertical === false) pt += 20;   // NF DTU 68.3 P1-1-1 § 5.1.11
       return pt;
     }
+    // Angle du piquage à l'origine du tronçon : sa propre saisie, sinon le réglage du projet
+    function anglePiquage(t) {
+      const a = t.piquage == null || t.piquage === "" ? p.piquage : t.piquage;
+      return Number(a) === 45 ? 45 : 90;
+    }
     function brancheDe(t, par, qDeId) {
       // passage direct : le tronçon continue dans l'axe du tronçon qui l'alimente ; dérivation sinon.
       // Sans coordonnées : la branche saisie, sinon la branche de plus fort débit est le passage direct.
+      // réseau tracé sur plan : le passage direct est lu sur la géométrie (src/trace.js)
+      if (reseau.plan && t.branche) return t.branche === "direct" ? "direct" : "derivation";
       const a = parId[par.de], n = parId[par.vers], b = parId[t.vers];
       if (!a || !n || !b || a.x == null || b.x == null || n.x == null) {
         const fr = (infos[par.id] && infos[par.id].enfants) || [];
@@ -730,14 +777,26 @@
         const c = DON.ETANCHEITE.classes[classe], lim = o.section.forme === "rectangulaire" ? (RESEAUX[o.reseau].sens === "aller" ? c.rectangulaire.positive.classe_pression_1 : c.rectangulaire.negative) : (RESEAUX[o.reseau].sens === "aller" ? c.circulaire.positive : c.circulaire.negative);
         if (lim && o.pStatique > lim) alerte("info", `Tronçon ${id} : ${fmt(o.pStatique, 0)} Pa, au-delà de la pression limite de la classe ${classe} (${fmt(lim, 0)} Pa${o.section.forme === "rectangulaire" ? ", classe de pression 1 de la NF EN 1507" : ", NF EN 12237"}).`, id);
       }
+      if (o.depasse) alerte("moyenne", `Tronçon ${id} : aucune section de ${fmt(num(p.plat, 200), 0)} mm de haut au plus ne tient ${fmt(o.q, 0)} m³/h ; ${libelle(o.section)} retenue.`, id);
       if (o.extrapole) alerte("info", `Tronçon ${id} : section ${libelle(o.section)} hors des tableaux de l'ancien standard ; débit admis extrapolé à la vitesse de la section voisine.`, id);
       for (const z of o.singulieres) if (z.approx) alerte("info", `Tronçon ${id}, ${z.nom} : ${z.approx}`, id);
       for (const a of o.sansPerte || []) alerte("moyenne", `Tronçon ${id} : ${a} sans perte de charge saisie, compté pour 0 Pa (valeur du fabricant à saisir).`, id);
       const fils = infos[id].enfants.map(e => R[e.id]).filter(x => x && x.section);
       for (const f of fils) if (aire(f.section) > aire(o.section) * 1.0001 && !f.impose && !o.impose) alerte("info", `Tronçon ${f.id} plus grand que le tronçon ${id} qui l'alimente (critère appliqué tronçon par tronçon).`, f.id);
     }
+    if ((p.forme || "") === "mixte") hypotheses.push(`Sections : circulaire jusqu'au diamètre ${fmt(num(p.seuil, 200), 0)}, au-delà rectangulaire la plus plate de ${fmt(num(p.plat, 200), 0)} mm de haut au plus (rapport des côtés de 4 au plus) ; colonnes en circulaire ; aucun diamètre sous ${fmt(num(p.dmin, 125), 0)} mm.`);
     if (!logement) hypotheses.push(`Bâtiment autre qu'un logement : le NF DTU 68.3 P1-1-1 vise les bâtiments d'habitation (§ 1) ; sa méthode de pertes singulières (annexe A) est reprise hors de son domaine, faute d'autre texte.`);
-    hypotheses.push(...SING.HYPOTHESES);
+    // Piquages à 45° : comptés sur les résultats ; ceux du réglage du projet restés à 90° font une seule alerte
+    const tes = Object.values(R).flatMap(o => o.singulieres.map(z => ({ id: o.id, z })));
+    const piq45 = { appliques: tes.filter(x => x.z.piquage45).length };
+    for (const cas of ["confluence", "rectangulaire"]) {
+      const l = tes.filter(x => x.z.garde90 === cas);
+      piq45[cas] = l.length;
+      const herites = l.filter(x => Number(infos[x.id].t.piquage) !== 45);
+      if (herites.length) alerte("info", `${herites.length} piquage${herites.length > 1 ? "s" : ""} (${herites.slice(0, 5).map(x => x.id).join(", ")}${herites.length > 5 ? "..." : ""}) : ${SING.GARDE_90[cas]}`);
+    }
+    res.piquages = piq45;
+    hypotheses.push(...SING.hypotheses(piq45));
     if (Object.keys(vmc).length) {
       const taux = [...new Set(Object.values(vmc).map(v => fmt(v.taux * 100, 0) + " %"))].join(", ");
       const zones = [...new Set(Object.keys(vmc).map(id => parId[id].zone).filter(z => DON.VMC.tirage[z]))];
@@ -764,7 +823,7 @@
     res.fuites = classe ? { classe, total: Object.values(R).reduce((u, o) => u + o.fuite, 0) } : null;
     return res;
   }
-  const NOM_FORME = { circulaire: "circulaire", rectangulaire: "rectangulaire", oblong: "oblongue", flexible: "flexible" };
+  const NOM_FORME = { circulaire: "circulaire", rectangulaire: "rectangulaire", oblong: "oblongue", flexible: "flexible", mixte: "circulaire puis plate" };
   const NOM_TYPE_DTU = { terminal: "partie individuelle du réseau", colonne: "partie verticale du conduit collectif", principal: "partie horizontale du conduit collectif" };
 
   function sectionImposee(t) {
@@ -776,7 +835,7 @@
 
   const PARAMETRES_DEFAUT = {
     usage: "tertiaire", critere: "abaque", ambiance: "nr30", perteCible: 1, forme: "circulaire", materiau: "lisse",
-    rectangle: "compacte", hauteurMax: 0, etancheite: null, niveauComposants: "normale", rendement: 0.5, rayon: "standard",
+    rectangle: "compacte", seuil: 200, plat: 200, dmin: 125, coefLongueur: 1, hauteurMax: 0, etancheite: null, niveauComposants: "normale", rendement: 0.5, rayon: "standard", piquage: 90,
     vitesses: { principal: 6, colonne: 5, terminal: 4 }
   };
 

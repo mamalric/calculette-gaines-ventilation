@@ -34,6 +34,12 @@
    "role": "moteur aéraulique"
   },
   {
+   "fichier": "src/trace.js",
+   "global": "TRACE",
+   "node": "require('./src/trace.js')",
+   "role": "tracé sur plan : longueurs, coudes et tés lus sur la géométrie"
+  },
+  {
    "fichier": "src/donnees.js",
    "global": "DONNEES_GV",
    "node": "require('./src/donnees.js')",
@@ -108,7 +114,7 @@
     "properties": {
      "reseau": {
       "type": "object",
-      "description": "Réseau d'air ramifié (arbre) : un ou plusieurs ventilateurs (type source), des nœuds de dérivation, des bouches (type groupe : bouches de soufflage, de reprise ou d'extraction, prises d'air neuf, rejets) et les tronçons qui les relient. Chaque tronçon qui part d'un ventilateur porte son réseau (soufflage, reprise, extraction, air_neuf, rejet) ; les tronçons en aval en héritent. Les coordonnées x et y sont facultatives : la page dispose le synoptique elle-même.",
+      "description": "Réseau d'air ramifié (arbre) : un ou plusieurs ventilateurs (type source), des nœuds de dérivation, des bouches (type groupe : bouches de soufflage, de reprise ou d'extraction, prises d'air neuf, rejets) et les tronçons qui les relient. Chaque tronçon qui part d'un ventilateur porte son réseau (soufflage, reprise, extraction, air_neuf, rejet) ; les tronçons en aval en héritent. Les coordonnées x et y sont facultatives : sans elles, ou sans plan = 1, la page place le réseau sur un plan vierge en gardant les longueurs saisies. Avec plan = 1, x et y sont des mètres sur le plan et les longueurs et coudes se mesurent sur le tracé.",
       "required": [
        "noeuds",
        "troncons"
@@ -117,6 +123,13 @@
        "projet": {
         "type": "string",
         "description": "Nom de l'affaire."
+       },
+       "plan": {
+        "type": "integer",
+        "enum": [
+         1
+        ],
+        "description": "Présent quand le réseau est tracé en plan : x et y des nœuds en mètres (y vers le bas), longueur et coudes de chaque tronçon mesurés sur le tracé (sommets pts, hauteurs des nœuds, altitudes des niveaux), sauf lonMan et coudesMan."
        },
        "parametres": {
         "type": "object",
@@ -174,11 +187,32 @@
           "type": "string",
           "enum": [
            "circulaire",
+           "mixte",
            "rectangulaire",
            "oblong"
           ],
           "default": "circulaire",
-          "description": "Forme par défaut des gaines."
+          "description": "Forme par défaut des gaines. mixte : circulaire jusqu'au diamètre seuil, au-delà rectangulaire la plus plate de hauteur plat au plus ; colonnes en circulaire."
+         },
+         "seuil": {
+          "type": "number",
+          "default": 200,
+          "description": "Forme mixte : plus grand diamètre circulaire sur les parties horizontales, mm."
+         },
+         "plat": {
+          "type": "number",
+          "default": 200,
+          "description": "Forme mixte : hauteur des gaines rectangulaires, mm."
+         },
+         "dmin": {
+          "type": "number",
+          "default": 125,
+          "description": "Forme mixte : plus petit diamètre posé, mm."
+         },
+         "coefLongueur": {
+          "type": "number",
+          "default": 1,
+          "description": "Réseau tracé : coefficient appliqué aux longueurs mesurées."
          },
          "rectangle": {
           "type": "string",
@@ -207,6 +241,15 @@
           "type": "string",
           "default": "standard",
           "description": "Géométrie des coudes (voir gaines_catalogue, rayons)."
+         },
+         "piquage": {
+          "type": "integer",
+          "enum": [
+           90,
+           45
+          ],
+          "default": 90,
+          "description": "Angle des piquages des tés, en degrés. 45 ne change que la branche piquée en divergence (soufflage, rejet) : NF DTU 68.3 P1-1-1 § A.3.2.4 en circulaire, tableau A.11 en rectangulaire. En confluence (reprise, extraction, air neuf) et pour un piquage circulaire sur conduit rectangulaire, les pertes à 90° sont conservées et signalées."
          },
          "etancheite": {
           "type": [
@@ -246,6 +289,10 @@
             },
             "altitude": {
              "type": "number"
+            },
+            "hg": {
+             "type": "number",
+             "description": "Hauteur de l'axe des gaines au-dessus du plancher, m (défaut 2,8)."
             }
            }
           }
@@ -425,7 +472,46 @@
           },
           "longueur": {
            "type": "number",
-           "description": "Longueur développée en m."
+           "description": "Longueur développée en m. Réseau tracé (plan = 1) : recalculée d'après le tracé."
+          },
+          "pts": {
+           "type": "array",
+           "description": "Réseau tracé : sommets intermédiaires { x, y } des coudes du tronçon, en mètres.",
+           "items": {
+            "type": "object",
+            "properties": {
+             "x": {
+              "type": "number"
+             },
+             "y": {
+              "type": "number"
+             }
+            }
+           }
+          },
+          "lonMan": {
+           "type": "number",
+           "description": "Réseau tracé : longueur imposée à la place de la longueur mesurée, m."
+          },
+          "coudesMan": {
+           "type": "object",
+           "description": "Réseau tracé : coudes imposés à la place de ceux du tracé.",
+           "properties": {
+            "c90": {
+             "type": "integer"
+            },
+            "c45": {
+             "type": "integer"
+            }
+           }
+          },
+          "brancheMan": {
+           "type": "string",
+           "enum": [
+            "direct",
+            "derivation"
+           ],
+           "description": "Réseau tracé : passage direct ou dérivation imposé à la place de la géométrie."
           },
           "reseau": {
            "type": "string",
@@ -479,13 +565,21 @@
            "type": "integer",
            "minimum": 0
           },
+          "piquage": {
+           "type": "integer",
+           "enum": [
+            90,
+            45
+           ],
+           "description": "Angle du piquage à l'origine du tronçon (sa dérivation sur le tronçon qui l'alimente), en degrés. Absent : parametres.piquage."
+          },
           "branche": {
            "type": "string",
            "enum": [
             "direct",
             "derivation"
            ],
-           "description": "Té à l'origine du tronçon : passage direct ou dérivation. Déduit du synoptique quand les nœuds ont des coordonnées ; sans coordonnées : la valeur saisie (si une branche du nœud en porte une, les autres sont des dérivations), sinon la branche de plus fort débit est le passage direct."
+           "description": "Té à l'origine du tronçon : passage direct ou dérivation. Déduit du tracé quand les nœuds ont des coordonnées ; sans coordonnées : la valeur saisie (si une branche du nœud en porte une, les autres sont des dérivations), sinon la branche de plus fort débit est le passage direct."
           },
           "accessoires": {
            "type": "array",
@@ -663,7 +757,7 @@
   {
    "name": "gaines_charger",
    "title": "Charger un réseau dans la page",
-   "description": "Remplace le réseau de la page par celui donné, dispose le synoptique s'il n'a pas de coordonnées, recalcule et rend le résumé. Le réseau remplacé reste récupérable par gaines_restaurer.",
+   "description": "Remplace le réseau de la page par celui donné, le place sur le plan s'il n'est pas tracé (plan = 1), recalcule et rend le résumé. Le réseau remplacé reste récupérable par gaines_restaurer.",
    "inputSchema": {
     "type": "object",
     "required": [
@@ -672,7 +766,7 @@
     "properties": {
      "reseau": {
       "type": "object",
-      "description": "Réseau d'air ramifié (arbre) : un ou plusieurs ventilateurs (type source), des nœuds de dérivation, des bouches (type groupe : bouches de soufflage, de reprise ou d'extraction, prises d'air neuf, rejets) et les tronçons qui les relient. Chaque tronçon qui part d'un ventilateur porte son réseau (soufflage, reprise, extraction, air_neuf, rejet) ; les tronçons en aval en héritent. Les coordonnées x et y sont facultatives : la page dispose le synoptique elle-même.",
+      "description": "Réseau d'air ramifié (arbre) : un ou plusieurs ventilateurs (type source), des nœuds de dérivation, des bouches (type groupe : bouches de soufflage, de reprise ou d'extraction, prises d'air neuf, rejets) et les tronçons qui les relient. Chaque tronçon qui part d'un ventilateur porte son réseau (soufflage, reprise, extraction, air_neuf, rejet) ; les tronçons en aval en héritent. Les coordonnées x et y sont facultatives : sans elles, ou sans plan = 1, la page place le réseau sur un plan vierge en gardant les longueurs saisies. Avec plan = 1, x et y sont des mètres sur le plan et les longueurs et coudes se mesurent sur le tracé.",
       "required": [
        "noeuds",
        "troncons"
@@ -681,6 +775,13 @@
        "projet": {
         "type": "string",
         "description": "Nom de l'affaire."
+       },
+       "plan": {
+        "type": "integer",
+        "enum": [
+         1
+        ],
+        "description": "Présent quand le réseau est tracé en plan : x et y des nœuds en mètres (y vers le bas), longueur et coudes de chaque tronçon mesurés sur le tracé (sommets pts, hauteurs des nœuds, altitudes des niveaux), sauf lonMan et coudesMan."
        },
        "parametres": {
         "type": "object",
@@ -738,11 +839,32 @@
           "type": "string",
           "enum": [
            "circulaire",
+           "mixte",
            "rectangulaire",
            "oblong"
           ],
           "default": "circulaire",
-          "description": "Forme par défaut des gaines."
+          "description": "Forme par défaut des gaines. mixte : circulaire jusqu'au diamètre seuil, au-delà rectangulaire la plus plate de hauteur plat au plus ; colonnes en circulaire."
+         },
+         "seuil": {
+          "type": "number",
+          "default": 200,
+          "description": "Forme mixte : plus grand diamètre circulaire sur les parties horizontales, mm."
+         },
+         "plat": {
+          "type": "number",
+          "default": 200,
+          "description": "Forme mixte : hauteur des gaines rectangulaires, mm."
+         },
+         "dmin": {
+          "type": "number",
+          "default": 125,
+          "description": "Forme mixte : plus petit diamètre posé, mm."
+         },
+         "coefLongueur": {
+          "type": "number",
+          "default": 1,
+          "description": "Réseau tracé : coefficient appliqué aux longueurs mesurées."
          },
          "rectangle": {
           "type": "string",
@@ -771,6 +893,15 @@
           "type": "string",
           "default": "standard",
           "description": "Géométrie des coudes (voir gaines_catalogue, rayons)."
+         },
+         "piquage": {
+          "type": "integer",
+          "enum": [
+           90,
+           45
+          ],
+          "default": 90,
+          "description": "Angle des piquages des tés, en degrés. 45 ne change que la branche piquée en divergence (soufflage, rejet) : NF DTU 68.3 P1-1-1 § A.3.2.4 en circulaire, tableau A.11 en rectangulaire. En confluence (reprise, extraction, air neuf) et pour un piquage circulaire sur conduit rectangulaire, les pertes à 90° sont conservées et signalées."
          },
          "etancheite": {
           "type": [
@@ -810,6 +941,10 @@
             },
             "altitude": {
              "type": "number"
+            },
+            "hg": {
+             "type": "number",
+             "description": "Hauteur de l'axe des gaines au-dessus du plancher, m (défaut 2,8)."
             }
            }
           }
@@ -989,7 +1124,46 @@
           },
           "longueur": {
            "type": "number",
-           "description": "Longueur développée en m."
+           "description": "Longueur développée en m. Réseau tracé (plan = 1) : recalculée d'après le tracé."
+          },
+          "pts": {
+           "type": "array",
+           "description": "Réseau tracé : sommets intermédiaires { x, y } des coudes du tronçon, en mètres.",
+           "items": {
+            "type": "object",
+            "properties": {
+             "x": {
+              "type": "number"
+             },
+             "y": {
+              "type": "number"
+             }
+            }
+           }
+          },
+          "lonMan": {
+           "type": "number",
+           "description": "Réseau tracé : longueur imposée à la place de la longueur mesurée, m."
+          },
+          "coudesMan": {
+           "type": "object",
+           "description": "Réseau tracé : coudes imposés à la place de ceux du tracé.",
+           "properties": {
+            "c90": {
+             "type": "integer"
+            },
+            "c45": {
+             "type": "integer"
+            }
+           }
+          },
+          "brancheMan": {
+           "type": "string",
+           "enum": [
+            "direct",
+            "derivation"
+           ],
+           "description": "Réseau tracé : passage direct ou dérivation imposé à la place de la géométrie."
           },
           "reseau": {
            "type": "string",
@@ -1043,13 +1217,21 @@
            "type": "integer",
            "minimum": 0
           },
+          "piquage": {
+           "type": "integer",
+           "enum": [
+            90,
+            45
+           ],
+           "description": "Angle du piquage à l'origine du tronçon (sa dérivation sur le tronçon qui l'alimente), en degrés. Absent : parametres.piquage."
+          },
           "branche": {
            "type": "string",
            "enum": [
             "direct",
             "derivation"
            ],
-           "description": "Té à l'origine du tronçon : passage direct ou dérivation. Déduit du synoptique quand les nœuds ont des coordonnées ; sans coordonnées : la valeur saisie (si une branche du nœud en porte une, les autres sont des dérivations), sinon la branche de plus fort débit est le passage direct."
+           "description": "Té à l'origine du tronçon : passage direct ou dérivation. Déduit du tracé quand les nœuds ont des coordonnées ; sans coordonnées : la valeur saisie (si une branche du nœud en porte une, les autres sont des dérivations), sinon la branche de plus fort débit est le passage direct."
           },
           "accessoires": {
            "type": "array",
@@ -1104,7 +1286,7 @@
   {
    "name": "gaines_note",
    "title": "Note de calcul",
-   "description": "Produit la note de calcul à la charte B27 (page de garde, hypothèses, synoptique, tableaux, conclusion) pour le réseau de la page, à imprimer en PDF depuis le navigateur. Option affaire : champs de la page de garde (projet, lieu, phase, numero, reference, date, indice, moa, moaAdresse, archi, archiAdresse, etabli, verifie). L'indice ne change qu'à une nouvelle diffusion.",
+   "description": "Produit la note de calcul à la charte B27 (page de garde, hypothèses, synoptique 3D, tableaux, conclusion) pour le réseau de la page, à imprimer en PDF depuis le navigateur. Option affaire : champs de la page de garde (projet, lieu, phase, numero, reference, date, indice, moa, moaAdresse, archi, archiAdresse, etabli, verifie). L'indice ne change qu'à une nouvelle diffusion.",
    "inputSchema": {
     "type": "object",
     "properties": {

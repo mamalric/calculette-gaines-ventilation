@@ -19,3 +19,53 @@ table.res td.d,table.res th.d{text-align:right;font-variant-numeric:tabular-nums
 .acc-ligne select:not(:first-child){flex:0 0 104px;min-width:0}
 .acc-ligne .unite{flex:0 0 auto}
 .acc-ligne button{flex:0 0 28px}
+
+/* ---- tracé sur plan : le plan se lit sur fond blanc dans les deux thèmes, comme le plan imprimé */
+.grille.synoptique{grid-template-columns:minmax(0,1fr) 320px}
+@media (max-width: 980px){ .grille.synoptique{grid-template-columns:minmax(0,1fr)} }
+.outils .affichage{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--encre-2)}
+.outils .affichage select{width:auto}
+.outils .affichage input[type=number]{width:74px}
+.outils .affichage input[type=range]{width:90px;accent-color:var(--primaire)}
+.outils .coche{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--encre-2)}
+.outils .trait-outils{width:1px;align-self:stretch;background:var(--ligne);margin:0 2px}
+.outils .pastille-leg{width:10px;height:10px;border-radius:50%;display:inline-block}
+.zone-plan{position:relative}
+#plan{width:100%;height:min(70vh,720px);min-height:380px;display:block;background:#fff;border:1px solid var(--ligne);border-radius:var(--rayon-s);touch-action:none;user-select:none;cursor:default;color:#222}
+#plan:focus,#plan:focus-visible{outline:2px solid var(--anneau);outline-offset:-2px}
+#plan[data-outil="gaine"],#plan[data-outil="caler"],#plan[data-outil="repere"]{cursor:crosshair}
+#plan[data-outil="bouche"],#plan[data-outil="ventilateur"]{cursor:copy}
+#plan text{font-family:Inter,Calibri,"Segoe UI",sans-serif;pointer-events:none}
+#plan .ame{fill:none;stroke:#fff;stroke-linejoin:round}
+#plan .halo{fill:none;stroke:var(--primaire);stroke-opacity:.45;stroke-linejoin:round;stroke-linecap:round}
+#plan .halo-alerte{fill:none;stroke-linejoin:round;stroke-opacity:.35}
+#plan .halo-alerte.haute{stroke:#d33}
+#plan .halo-alerte.moyenne{stroke:#e0a100}
+#plan .halo-point{fill:var(--primaire);fill-opacity:.25;stroke:var(--primaire)}
+#plan .bouche{fill:#fff}
+#plan .bouche.haute{fill:#fbdada}
+#plan .bouche.moyenne{fill:#fdefc7}
+#plan .colonne{fill:#fff}
+#plan .caisson{fill:#e9edf0;stroke:#4a5258}
+#plan .nom{fill:#22282c;font-weight:700}
+#plan .petit{fill:#4a5258}
+#plan .etiquette{fill:#14181b;font-weight:700;paint-order:stroke;stroke:#fff;stroke-linejoin:round}
+#plan .barre{fill:none;stroke:#444}
+#plan .repere-point{fill:#d0461f;stroke:#d0461f}
+#apercu3d{position:absolute;right:8px;top:8px;width:min(34%,340px);height:min(40%,240px);background:#fff;border:1px solid var(--ligne);border-radius:var(--rayon-s);box-shadow:var(--ombre);pointer-events:none;opacity:.96}
+#vue3d{width:100%;height:min(76vh,820px);min-height:420px;display:block;background:#fff;border:1px solid var(--ligne);border-radius:var(--rayon-s)}
+#vue3d [data-t]{cursor:pointer}
+.pas-a-pas{padding-left:18px;margin:8px 0}
+.pas-a-pas li{margin-bottom:5px}
+dialog.modale.large{width:min(900px,94vw)}
+.liste-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.liste-pages button{display:flex;flex-direction:column;gap:6px;align-items:center;font:inherit;font-size:12px;padding:8px;border:1px solid var(--ligne);border-radius:var(--rayon-s);background:var(--papier-2);color:var(--encre);cursor:pointer}
+.liste-pages img{max-width:100%;background:#fff}
+.liste-pages button:hover{border-color:var(--primaire)}
+
+/* écran étroit : l'aperçu en volume couvrirait le plan, il reste dans son onglet */
+@media (max-width: 760px){ #apercu3d{display:none !important} }
+
+/* composants du ventilateur : le nom sur sa ligne, le panneau étant étroit à côté du plan */
+.comp-liste .acc-ligne{flex-wrap:wrap;justify-content:flex-end}
+.comp-liste .acc-ligne > :first-child{flex:1 1 100%}

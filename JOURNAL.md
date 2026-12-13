@@ -2,6 +2,39 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (jalon 1 du tracé sur plan codé et vérifié)
+- Accord de Marius pour coder et pour télécharger la bibliothèque des PDF : pdf.js 6.5.438 (Apache 2.0, paquet `pdfjs-dist` du registre npm, empreinte sha512 vérifiée), dans `src/vendor/` avec ses décodeurs d'images et ses polices de base.
+- Écrit : `src/trace.js` (modèle), `src/traceur.js` (plan), `src/fonds.js` (PDF et images), `src/vue3d.js` (volume et planches A3), page refaite autour (onglets Tracé et Vue 3D), règle `forme: "mixte"` au moteur, schéma IA et `llms.txt`, `tests/test_trace.js`. `src/synoptique.js` supprimé.
+- Essai sur un grand réseau réel (reconstruit aux positions de ses plans, hors du dépôt) : débits et longueurs identiques à la saisie, pression du ventilateur identique à 1 Pa près avec les sections saisies, un peu plus élevée avec la règle de sections. Les tronçons de tête trop chargés pour le plat de 200 sont retenus en 250 de haut et signalés.
+- Hypothèses prises en codant : plus petit diamètre 125 mm en règle mixte (réglable) ; axe des gaines à 2,80 m et ventilateur à 0,60 m par défaut ; bouche posée à moins de 1,5 m d'un bout libre : la gaine s'arrête et tourne vers elle.
+- Corrigé en route : moteur neuf fois plus rapide sur un grand réseau (formats et débits mémorisés), journal de l'À propos remis du plus récent au plus ancien (il annonçait la version 1).
+- Vérifié à la souris dans un Edge sans fenêtre (thèmes, 600 px, impression, note, enregistrement et réouverture) ; 9, 21, 10 et 14 tests, 400 réseaux tirés au hasard. Pas essayé par Marius.
+- Publié le 2026-12-14 à sa demande : versions 3 et 4 réunies en un commit, poussé sur `dev` et `main`. Le dépôt est public : le nom de l'affaire d'essai et ses chiffres ont été retirés des documents avant.
+
+## 2026-12-13 (cadrage du tracé sur plan validé)
+- Marius valide la carte et le dossier ; un réseau réel complet sert d'essai.
+- Piquages à 45° commités sur `dev` à sa demande (commit réuni ensuite avec la version 4). Carte à la racine passée en version 2.
+- Reste : coder le jalon 1 du tracé sur plan.
+
+## 2026-12-13 (cadrage du tracé sur plan, à valider)
+- Décisions de Marius : le tracé sur plan remplace le synoptique de cette calculette ; sections selon sa règle (circulaire jusqu'au Ø200, puis plat de 200 au plus) ; premier essai avec tous les niveaux ; fonds PDF et image.
+- Écrit : `docs/trace-sur-plan/cadrage.md` et `docs/trace-sur-plan/CARTE.json` (brouillon, sans alerte). La carte à la racine n'est pas touchée : elle recevra ces étapes à la validation.
+- Aucun code. Reste : validation par Marius, commit des piquages à 45° avant de coder, affaire d'essai.
+
+## 2026-12-13 (idée de Marius : tracer le réseau sur le plan, rendu 3D)
+- Au lieu du synoptique : importer un fond de plan (PDF, DWG, DXF, image), tracer à la main niveau par niveau avec forme (circulaire, rectangulaire) et angles (90, 45) déduits du tracé, poser les bouches d'un clic avec un visuel unique, dimensionner selon l'ambiance du projet (ISO 30, 40, industriel), et sortir un synoptique 3D réaliste sans murs, soufflage et extraction séparés, tronçons numérotés.
+- Ancien projet retrouvé, non supprimé : `dev/2026-05-29_VentiCalc` (VentilCalc, Python et QML, en pause depuis juin 2026, sans dépôt git) : tracé sur fond de plan PDF ou image, multi-niveaux, dimensionnement automatique, vue 3D commencée. Rien n'y a été modifié.
+- Rien de décidé : cadrage et carte à valider avant tout code.
+
+## 2026-12-13 (piquages à 90° ou à 45°)
+- Demande de Marius (sur un réseau réel, la pression au soufflage dépassait celle disponible avec des piquages à 90°) : choix de l'angle des piquages, `parametres.piquage` (90 par défaut) et `piquage` sur un tronçon, dans la page (hypothèses et panneau du tronçon), la note (données d'entrée et hypothèses), la synthèse, l'aide, l'À propos (v3) et le pilotage (`b27-outil.json`, `llms.txt`, API).
+- Appliqué en divergence seulement (NF DTU 68.3 P1-1-1 relu en image, pages imprimées 28 à 30, 33 à 35 et 38) : formule en cos α du § A.3.2.4 en circulaire, y compris à diamètres égaux (lecture : la condition D1/D < 1 vise le cas à 90°), colonne 45° du tableau A.11 en rectangulaire. Piquage circulaire sur conduit rectangulaire : seul cas droit, 90° conservé et signalé.
+- Confluences : 90° conservé, à trancher par Marius. Les formules à 45° imprimées (§ A.3.2.3) augmenteraient la perte à la reprise du réseau d'essai, les piquages circulaires en confluence perdant plus qu'à 90°. Reconstitution non vérifiée dans un texte : terme en 1,41 en (D/D1)² et non à la puissance 4, constante -1 et non +1, coefficient A en facteur ; elle reproduit la formule à 90° du texte quand cos α est nul et donnerait au contraire une perte plus faible qu'à 90°.
+- Doute relevé sur l'existant, non modifié : le tableau A.11 est en V2/V1, et la figure A.12 nomme V1 la branche et V2 le passage direct ; le moteur lit vitesse de la branche sur vitesse amont. La colonne 45° hérite de cette lecture.
+- Contrôles : résultats à 90° identiques à ceux d'avant sur les deux exemples et sur un réseau réel ; à 45°, résultat de ce réseau égal au recalcul à part ; 21, 10 et 14 tests, 400 réseaux tirés au hasard ; page vérifiée dans Edge sans fenêtre.
+- Rien de commité ni publié. La note de calcul de l'affaire d'essai, produite à part, dit encore que la calculette ne traite que le 90° : à reprendre dans sa session.
+- Retour de Marius : le synoptique est très difficile à comprendre sur un grand réseau, à revoir rapidement. Constaté : à plusieurs centaines de tronçons tout tient dans un cadre où aucun texte ne se lit, et la page annonce des dizaines d'éléments qui se chevauchent.
+
 ## 2026-12-13 (pilotage par une IA mis en commun)
 - Marius demande de brancher cette calculette sur la partie commune du pilotage par une IA, comme les six autres calculettes qui l'emploient depuis le 2026-11-29 (on attendait que le travail en cours sur ses fichiers soit commité).
 - `src/pilotage_ia.js` : copie identique de `_modele/_outils/pilotage-ia/pilotage_ia.js` (version du jour, dont le serveur MCP attend un outil asynchrone), chargée par la page avant `src/api_ia.js` et par Node. `src/api_ia.js` n'appelle plus que `actionsPage` et `brancherPage` de la partie commune ; ce qui dépend du calcul n'a pas changé. Messages propres gardés : angles de tracé ajoutés au synoptique, note sans réseau relié à un ventilateur.

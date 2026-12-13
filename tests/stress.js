@@ -33,8 +33,10 @@ function reseauAuHasard() {
     for (let i = 0; i < nb; i++) branche(id, reseau, profondeur - 1, false);
   };
   for (const r of reseaux) branche("V", r, 3, true);
+  // piquages à 45° sur certains tronçons, sans tirage au sort pour garder les mêmes réseaux
+  troncons.forEach((t, i) => { if (i % 5 === 2) t.piquage = 45; else if (i % 7 === 3) t.piquage = 90; });
   const parametres = {
-    usage: choix(["habitation", "tertiaire"]), critere: choix(["abaque", "vitesse", "perte"]), ambiance: choix(["nr30", "nr40", "industriel"]),
+    piquage: k % 2 ? 45 : 90, usage: choix(["habitation", "tertiaire"]), critere: choix(["abaque", "vitesse", "perte"]), ambiance: choix(["nr30", "nr40", "industriel"]),
     forme: choix(["circulaire", "rectangulaire", "oblong"]), rectangle: choix(["compacte", "plate"]), etancheite: choix([null, "A", "B", "C", "D"]),
     rayon: choix(["standard", "moyen", "court", "vif"]), niveauComposants: choix(["faible", "normale", "importante"]), etages
   };

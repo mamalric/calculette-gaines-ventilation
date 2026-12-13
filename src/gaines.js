@@ -1,27 +1,34 @@
-/* Calculette Gaines de ventilation : la page. Relie le synoptique (src/synoptique.js), le moteur
-   (src/aeraulique.js) et les panneaux. Le calcul se refait à chaque modification. */
+/* Calculette Gaines de ventilation : la page. Relie le tracé sur plan (src/traceur.js, src/trace.js),
+   la vue 3D (src/vue3d.js), le moteur (src/aeraulique.js) et les panneaux. Le calcul se refait à chaque modification. */
 (function () {
   "use strict";
   const A = window.AERAU, DON = window.DONNEES_GV, SING = window.SINGULARITES_GV, IA = window.B27_IA;
+  const T = window.TRACE, V = window.VUE3D, F = window.FONDS;
   const fmt = A.fmt;
   const CLE = "calculette_gv";
   const $ = id => document.getElementById(id);
   const message = CHARTE.message;
   const esc = CHARTE.esc;
-  const H = Synoptique.HAUTEUR_NIVEAU;
-  const yNiv = i => -(i * H + H / 2);
-  const COULEURS = { soufflage: "#2b7bba", reprise: "#7a4fa3", extraction: "#c0761a", air_neuf: "#2f8f5b", rejet: "#8a5a3c" };
+  const COULEURS = V.COULEURS;
+  const typeTerminal = id => { const r = reseauNoeud(id); return r === "air_neuf" ? "prise" : r === "rejet" ? "rejet" : "bouche"; };
 
   /* ---------------- modèle */
   function vierge() {
     return {
-      projet: "",
-      parametres: { ...JSON.parse(JSON.stringify(A.PARAMETRES_DEFAUT)), etages: [{ nom: "RDC", altitude: 0 }, { nom: "R+1", altitude: 3 }] },
-      noeuds: [{ id: "V1", nom: "CTA 1", type: "source", appareil: "cta", composants: IA.composantsDefaut("cta", "normale"), etage: 0, hauteur: 0, x: 0, y: yNiv(0) }],
-      troncons: [], trace: Synoptique.VERSION_TRACE
+      projet: "", plan: 1,
+      parametres: { ...JSON.parse(JSON.stringify(A.PARAMETRES_DEFAUT)), forme: "mixte", etages: [{ nom: "RDC", altitude: 0, hg: T.HG }, { nom: "R+1", altitude: 3, hg: T.HG }] },
+      noeuds: [], troncons: []
     };
   }
-  let reseau = charger() || vierge();
+  // Réseau complété et, s'il vient de l'ancien synoptique ou d'un agent, mis au plan
+  function adopter(r) {
+    r.parametres = Object.assign(JSON.parse(JSON.stringify(A.PARAMETRES_DEFAUT)), r.parametres || {});
+    if (!r.parametres.etages || !r.parametres.etages.length) r.parametres.etages = [{ nom: "RDC", altitude: 0 }];
+    r.noeuds = r.noeuds || []; r.troncons = r.troncons || [];
+    if (!r.plan || r.noeuds.some(n => n.x == null || n.y == null)) { delete r.plan; T.mettreAuPlan(r); }
+    return T.deriver(r);
+  }
+  let reseau = adopter(charger() || vierge());
   let resultat = null;
   function charger() {
     try { const s = localStorage.getItem(CLE); return s ? JSON.parse(s) : null; } catch (e) { return null; }
@@ -49,64 +56,116 @@
   const enVmc = id => { const s = sourceDe(id); return !!(s && s.appareil === "vmc"); };
   const reseauxDe = app => (A.APPAREILS[app || "cta"] || A.APPAREILS.cta).reseaux;
 
-  /* ---------------- synoptique */
-  const PICTOS = {
-    bouche: '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 9h10M7 12h10M7 15h10" stroke="currentColor" stroke-width="1.5"/>',
-    prise: '<path d="M3 12h13M11 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 4v16" stroke="currentColor" stroke-width="2"/>',
-    rejet: '<path d="M8 12h13M16 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 4v16" stroke="currentColor" stroke-width="2"/>'
-  };
-  const typeTerminal = id => { const r = reseauNoeud(id); return r === "air_neuf" ? "prise" : r === "rejet" ? "rejet" : "bouche"; };
-  const syn = new Synoptique($("synoptique"), {
+  /* ---------------- tracé sur plan */
+  const annules = [], refaits = [];
+  const instantane = () => JSON.stringify({ n: reseau.noeuds, t: reseau.troncons, p: reseau.parametres });
+  function avant() {
+    const x = instantane();
+    if (annules[annules.length - 1] === x) return;
+    annules.push(x); if (annules.length > 80) annules.shift();
+    refaits.length = 0; boutonsAnnuler();
+  }
+  function revenir(de, vers) {
+    if (!de.length) return;
+    vers.push(instantane());
+    const x = JSON.parse(de.pop());
+    reseau.noeuds = x.n; reseau.troncons = x.t; reseau.parametres = x.p;
+    if (trc.sel && !(trc.sel.type === "noeud" ? noeud(trc.sel.id) : reseau.troncons.find(t => t.id === trc.sel.id))) trc.sel = null;
+    trc.trait = null;
+    parametres(); recalculer(); panneau(); boutonsAnnuler();
+  }
+  function boutonsAnnuler() { $("bAnnuler").disabled = !annules.length; $("bRefaire").disabled = !refaits.length; }
+
+  let reseauActif = "soufflage";
+  const reseauxPossibles = () => { const l = new Set(); for (const s of sources()) for (const r of reseauxDe(s.appareil)) l.add(r); return l.size ? [...l] : reseauxDe("cta"); };
+  function listeReseaux() {
+    const l = reseauxPossibles();
+    if (!l.includes(reseauActif)) reseauActif = l[0];
+    $("reseauActif").innerHTML = l.map(k => `<option value="${k}" ${k === reseauActif ? "selected" : ""}>${esc(A.RESEAUX[k].nom)}</option>`).join("");
+    $("pastilleActif").style.background = COULEURS[reseauActif];
+  }
+  function activer(r) { reseauActif = r; listeReseaux(); trc.dessiner(); }
+  $("reseauActif").addEventListener("change", e => { activer(e.target.value); trc.aide(); });
+
+  let teintes = null;   // couleur de chaque tronçon selon l'affichage choisi
+  const trc = new Traceur($("plan"), {
     reseau: () => reseau,
-    modifie: () => { recalculer(); },
+    resultat: () => resultat,
+    fond: id => F.lire(id),
+    actif: () => reseauActif,
+    activer,
+    couleur: t => teintes && teintes[t.id],
+    alerte: id => alerteDe(id),
+    avant,
+    modifie: () => { numeroter(); recalculer(); panneau(); },
+    // pendant le glisser, les sections restent celles du dernier calcul : on recalcule au relâcher
+    deplace: () => { T.deriver(reseau); trc.dessiner(); },
     selection: () => { panneau(); recalculer(false); },
-    barre: document.querySelector(".outils"),
-    coloration: () => colorer(),
-    aide: $("aideMode"),
-    nomGroupe: "bouche",
     message,
-    lettre: n => ({ cta: "C", caisson: "E", insufflation: "I", vmc: "V" })[n.appareil] || "V",
-    pictogramme: n => `<g style="color:${COULEURS[reseauNoeud(n.id)] || "currentColor"}">${PICTOS[typeTerminal(n.id)]}</g>`,
-    nouveauGroupe: n => {
-      const r = reseauNoeud(n.id), k = reseau.noeuds.filter(x => x.type === "groupe" && reseauNoeud(x.id) === r).length;
-      n.seul = true;
-      n.nom = r === "air_neuf" ? "Prise d'air neuf" : r === "rejet" ? "Rejet" : (r === "soufflage" ? "Soufflage " : r === "reprise" ? "Reprise " : "Extraction ") + k;
-      if (r !== "air_neuf" && r !== "rejet" && n.debit == null) n.debit = 100;
+    aide: x => { $("aideMode").textContent = x; },
+    debit: () => Number($("debitBouche").value) || 0,
+    nomBouche: rs => {
+      if (rs === "air_neuf") return "Prise d'air neuf";
+      if (rs === "rejet") return "Rejet";
+      const k = reseau.noeuds.filter(x => x.type === "groupe" && reseauNoeud(x.id) === rs).length + 1;
+      return ({ soufflage: "Soufflage ", reprise: "Reprise ", extraction: "Extraction " })[rs] + k;
     },
-    nouveauTroncon: (t, a, b) => {
-      const dz = Math.abs(altitude(a) - altitude(b));
-      t.longueur = dz > 0 ? Math.round(dz * 10) / 10 : 5;
-      if (a.type === "source") {
-        const deja = new Set(reseau.troncons.filter(u => u.de === a.id).map(u => u.reseau));
-        const ordre = reseauxDe(a.appareil);
-        t.reseau = ordre.find(r => !deja.has(r)) || ordre[0];
+    outilChange: nom => document.querySelectorAll("#outilsTrace [data-outil]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.outil === nom))),
+    niveauChange: () => { ongletsNiveaux(); },
+    poserVentilateur: (etage, p) => {
+      avant();
+      const k = sources().length + 1, app = k === 1 ? "cta" : "caisson";
+      const n = { id: T.nouvelId(reseau.noeuds, "V"), nom: (app === "cta" ? "CTA " : "Caisson ") + k, type: "source", appareil: app, composants: IA.composantsDefaut(app, P().niveauComposants), etage, hauteur: 0.6, x: p.x, y: p.y };
+      reseau.noeuds.push(n);
+      trc.sel = { type: "noeud", id: n.id };
+      trc.choisirOutil("gaine");
+      listeReseaux(); recalculer(); panneau();
+      message(`${n.nom} posé : partez de lui pour tracer chaque réseau.`);
+    },
+    calage: (i, a, b) => {
+      const fond = (P().etages[i] || {}).fond, d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (!fond || d < 1e-6) return;
+      $("calageActuel").textContent = `Longueur actuelle : ${fmt(d, 2)} m.`;
+      $("calageDistance").value = "";
+      $("dlgCalage").showModal();
+      $("formCalage").onsubmit = e => {
+        e.preventDefault();
+        const reel = Number(String($("calageDistance").value).replace(",", "."));
+        if (!(reel > 0)) return;
+        const k = reel / d;
+        avant();
+        fond.ox = a.x - (a.x - fond.ox) * k; fond.oy = a.y - (a.y - fond.oy) * k; fond.mpp *= k; fond.cale = true;
+        // les autres fonds de même taille, pas encore calés, prennent la même échelle
+        let memes = 0;
+        for (const e2 of P().etages) if (e2.fond && e2.fond !== fond && !e2.fond.cale && e2.fond.w === fond.w) { e2.fond.mpp = fond.mpp; e2.fond.cale = true; memes++; }
+        $("dlgCalage").close();
+        trc.choisirOutil("selection"); memoriser(); ongletsNiveaux(); trc.cadrer();
+        message(`Fond calé : ${fmt(fond.w * fond.mpp, 1)} m de large.` + (memes ? ` Même échelle reprise sur ${memes} autre${memes > 1 ? "s" : ""} niveau${memes > 1 ? "x" : ""}.` : ""));
+      };
+    },
+    repere: (i, p) => {
+      const fond = (P().etages[i] || {}).fond;
+      if (!fond) { message("Ce niveau n'a pas de fond de plan."); return; }
+      avant();
+      const autres = P().etages.some((e, k) => k !== i && e.fond && e.fond.repere);
+      if (!P().repere || !autres) {
+        P().repere = { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 };
+        message("Point commun posé. Cliquez le même point sur les autres niveaux.");
+      } else {
+        fond.ox += P().repere.x - p.x; fond.oy += P().repere.y - p.y;
+        message("Fond superposé sur le point commun.");
       }
-    },
-    etiquette: t => {
-      const r = resultat && resultat.troncons[t.id];
-      if (!r || !(r.q > 0)) return { lignes: [t.id], niveau: null };
-      const niveau = alerteDe(t.id) || "ok";
-      return { lignes: [`${t.id}  ${r.section ? A.libelle(r.section) : "sans section"}`, `${fmt(r.q, 0)} m³/h  ${r.v != null ? fmt(r.v, 1) + " m/s" : ""}`], niveau };
-    },
-    critique: () => {
-      if (affichage !== "critique" || !resultat) return null;
-      const ids = new Set(); let n = null;
-      for (const c of Object.values(resultat.critiques)) { c.troncons.forEach(x => ids.add(x)); if (!n) n = c.noeud; }
-      return { troncons: ids, noeud: n };
-    },
-    etatNoeud: n => {
-      if (!resultat) return null;
-      if (n.type === "source") {
-        const s = resultat.systemes[n.id]; if (!s) return null;
-        const c = Object.values(s.cotes).map(x => `${fmt(x.pTotale, 0)} Pa`).join(" / ");
-        return c ? { niveau: alerteDe(n.id), texte: c } : null;
-      }
-      const r = resultat.noeuds[n.id];
-      if (!r || n.type !== "groupe") return null;
-      return { niveau: alerteDe(n.id), texte: `${fmt(r.q, 0)} m³/h, ${fmt(r.p, 0)} Pa` };
+      fond.repere = true;
+      memoriser(); trc.dessiner(); ongletsNiveaux();
     }
   });
-  function altitude(n) { const e = (P().etages || [])[n.etage || 0]; return (e ? Number(e.altitude) || 0 : 0) + (Number(n.hauteur) || 0); }
+  // Numéros T1, T2... du ventilateur vers les bouches, en gardant la sélection
+  function numeroter() {
+    T.deriver(reseau);
+    const t = trc.sel && trc.sel.type === "troncon" ? reseau.troncons.find(x => x.id === trc.sel.id) : null;
+    T.numeroter(reseau);
+    if (t) trc.sel = { type: "troncon", id: t.id };
+  }
   function alerteDe(id) {
     if (!resultat) return null;
     const a = resultat.alertes.filter(x => x.cible === id && x.niveau !== "info");
@@ -117,14 +176,18 @@
 
   /* ---------------- calcul */
   function recalculer(sauver = true) {
+    T.deriver(reseau);
     resultat = A.calculer(reseau);
-    syn.dessiner();
+    teintes = colorer();
+    listeReseaux();
+    trc.dessiner();
     resultats();
     resultatSelection();
+    vue3D();
     if (sauver) memoriser();
   }
 
-  /* ---------------- couleurs du synoptique */
+  /* ---------------- couleurs du plan */
   let affichage = "reseau";
   try { affichage = localStorage.getItem("calculette_gv_affichage") || "reseau"; } catch (e) { /* rien */ }
   $("affichage").value = affichage;
@@ -132,32 +195,39 @@
   $("affichage").addEventListener("change", () => {
     affichage = $("affichage").value;
     try { localStorage.setItem("calculette_gv_affichage", affichage); } catch (e) { /* rien */ }
-    syn.dessiner();
+    teintes = colorer(); trc.dessiner();
   });
+  const degre = x => { const c = [[47, 143, 91], [212, 165, 20], [188, 63, 56]], t = Math.max(0, Math.min(1, x)); const [a, b, u] = t < 0.5 ? [c[0], c[1], t * 2] : [c[1], c[2], (t - 0.5) * 2]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(",")})`; };
   function colorer() {
     const leg = $("legendeSyn");
-    if (affichage === "critique" || !resultat) { leg.innerHTML = affichage === "critique" ? `<span class="pastille-leg" style="background:var(--moyenne)"></span>Circuit le plus défavorisé de chaque réseau, jusqu'à sa bouche` : ""; return null; }
-    const vt = {};
-    let c;
-    if (affichage === "reseau") {
-      const vus = new Set(), tr = {};
-      for (const t of reseau.troncons) { const r = reseauDe(t); if (r) { tr[t.id] = COULEURS[r]; vus.add(r); } }
-      leg.innerHTML = Object.keys(A.RESEAUX).filter(r => vus.has(r)).map(r => `<span class="item-leg"><span class="pastille-leg" style="background:${COULEURS[r]}"></span>${A.RESEAUX[r].nom}</span>`).join("") || `<span class="vide">Pas encore de réseau.</span>`;
-      return { troncons: tr, noeuds: {} };
+    const reseaux = () => { const vus = new Set(reseau.troncons.map(reseauDe).filter(Boolean)); return Object.keys(A.RESEAUX).filter(r => vus.has(r)).map(r => `<span class="item-leg"><span class="pastille-leg" style="background:${COULEURS[r]}"></span>${A.RESEAUX[r].nom}</span>`).join("") || `<span class="vide">Pas encore de réseau.</span>`; };
+    if (affichage === "reseau" || !resultat) { leg.innerHTML = reseaux(); return null; }
+    const out = {};
+    if (affichage === "critique") {
+      for (const t of reseau.troncons) out[t.id] = "#b9c0c4";
+      for (const c of Object.values(resultat.critiques)) for (const id of c.troncons) out[id] = "#d0461f";
+      leg.innerHTML = `<span class="item-leg"><span class="pastille-leg" style="background:#d0461f"></span>Circuit le plus défavorisé de chaque réseau, jusqu'à sa bouche</span>`;
+      return out;
     }
-    if (affichage === "section") {
-      const ai = {};
-      for (const t of reseau.troncons) { const r = resultat.troncons[t.id]; if (r && r.section) { const l = A.libelle(r.section); vt[t.id] = l; ai[l] = A.aire(r.section); } }
-      c = Synoptique.gradue(vt, (a, b) => ai[a] - ai[b]);
-    } else if (affichage === "vitesse") {
-      for (const t of reseau.troncons) { const r = resultat.troncons[t.id]; if (r && r.v != null && r.q > 0) vt[t.id] = r.v; }
-      c = Synoptique.degrade(vt, v => fmt(v, 1) + " m/s");
-    } else {
-      for (const t of reseau.troncons) { const r = resultat.troncons[t.id]; if (r && r.q > 0 && r.section) vt[t.id] = r.R; }
-      c = Synoptique.degrade(vt, v => fmt(v, 2) + " Pa/m");
+    const val = {};
+    for (const t of reseau.troncons) {
+      const x = resultat.troncons[t.id];
+      if (!x || !(x.q > 0)) continue;
+      if (affichage === "section") { if (x.section) val[t.id] = A.aire(x.section); }
+      else if (affichage === "vitesse") { if (x.v != null) val[t.id] = x.v; }
+      else if (x.section) val[t.id] = x.R;
     }
-    leg.innerHTML = c.barre ? `<span class="item-leg">${esc(c.barre[0])}<span class="barre-degrade" style="background:${Synoptique.DEGRADE}"></span>${esc(c.barre[1])}</span><span class="vide">du plus faible au plus fort</span>` : c.legende.map(([coul, lib]) => `<span class="item-leg"><span class="pastille-leg" style="background:${coul}"></span>${esc(String(lib))}</span>`).join("") || `<span class="vide">Pas encore de résultat à afficher.</span>`;
-    return { troncons: c.couleurs, noeuds: {} };
+    const vs = Object.values(val);
+    if (!vs.length) { leg.innerHTML = `<span class="vide">Pas encore de résultat à afficher.</span>`; return null; }
+    const lo = Math.min(...vs), hi = Math.max(...vs);
+    for (const id in val) out[id] = degre(hi - lo > 1e-9 ? (val[id] - lo) / (hi - lo) : 0.5);
+    const txt = v => affichage === "section" ? fmt(v * 1e4, 0) + " cm²" : affichage === "vitesse" ? fmt(v, 1) + " m/s" : fmt(v, 2) + " Pa/m";
+    leg.innerHTML = `<span class="item-leg">${esc(txt(lo))}<span class="barre-degrade" style="background:linear-gradient(90deg,${degre(0)},${degre(0.5)},${degre(1)})"></span>${esc(txt(hi))}</span><span class="vide">du plus faible au plus fort</span>`;
+    return out;
+  }
+  function voir(sel) {
+    CHARTE.montrerOnglet("reseau");
+    requestAnimationFrame(() => trc.selectionner(sel));
   }
   $("bVoirCritique").addEventListener("click", () => {
     if (affichage !== "critique") { $("affichage").value = "critique"; $("affichage").dispatchEvent(new Event("change")); }
@@ -166,8 +236,7 @@
   for (const tab of ["tabTroncons", "tabBouches", "bilan", "tabVentil", "blocVmc"]) $(tab).addEventListener("click", e => {
     const tr = e.target.closest("tr[data-t], tr[data-n]");
     if (!tr) return;
-    syn.selectionner(tr.dataset.t ? { type: "troncon", id: tr.dataset.t } : { type: "noeud", id: tr.dataset.n });
-    CHARTE.montrerOnglet("reseau");
+    voir(tr.dataset.t ? { type: "troncon", id: tr.dataset.t } : { type: "noeud", id: tr.dataset.n });
   });
 
   /* ---------------- panneau de sélection */
@@ -185,6 +254,7 @@
   }
   function blocTroncon(t) {
     const r = reseauDe(t), depuisSource = (noeud(t.de) || {}).type === "source";
+    const calc = T.mesurer(reseau, t);
     const formes = [["", "Par défaut (" + A.NOM_FORME[P().forme || "circulaire"] + ")"], ["circulaire", "Circulaire"], ["rectangulaire", "Rectangulaire"], ["oblong", "Oblong"], ["flexible", "Flexible"]];
     const f = t.forme || "";
     const fe = f || P().forme || "circulaire";
@@ -195,14 +265,15 @@
       h += champ("Réseau", `<select data-t="reseau">${liste.map(k => opt(k, A.RESEAUX[k].nom, cur)).join("")}</select>`, "reseau", true);
     }
     else if (r) h += champ("Réseau", `<div class="valeur-fixe"><span class="pastille-leg" style="background:${COULEURS[r]}"></span>${A.RESEAUX[r].nom}</div>`, "reseau");
-    h += champ("Longueur (m)", `<input type="number" min="0" step="0.5" data-t="longueur" value="${t.longueur ?? ""}">`);
+    h += champ("Longueur (m)", `<input type="number" min="0" step="0.5" data-t="longueur" value="${t.lonMan ?? ""}" placeholder="${fmt(calc.L, 1)} (tracé)">`, "longueurTrace");
     h += champ("Forme", `<select data-t="forme">${formes.map(([k, l]) => opt(k, l, f)).join("")}</select>`, "forme");
     if (fe === "rectangulaire" || fe === "oblong") h += champ("Largeur imposée (mm)", `<input type="number" min="0" step="10" data-t="l" value="${t.l ?? ""}" placeholder="auto">`) + champ("Hauteur imposée (mm)", `<input type="number" min="0" step="10" data-t="h" value="${t.h ?? ""}" placeholder="auto">`);
-    else h += champ("Diamètre imposé (mm)", `<select data-t="d"><option value="">Automatique</option>${A.DIAMETRES.map(d => opt(d, "Ø " + d, t.d || "")).join("")}</select>`);
+    else if (fe !== "mixte") h += champ("Diamètre imposé (mm)", `<select data-t="d"><option value="">Automatique</option>${A.DIAMETRES.map(d => opt(d, "Ø " + d, t.d || "")).join("")}</select>`);
     if (fe !== "flexible") h += champ("Hauteur disponible (mm)", `<input type="number" min="0" step="10" data-t="hauteurMax" value="${t.hauteurMax ?? ""}" placeholder="${P().hauteurMax > 0 ? P().hauteurMax + " (projet)" : "sans limite"}">`, "hauteur");
     if (P().critere === "abaque" && !enVmc(t.vers)) h += champ("Ambiance", `<select data-t="ambiance">${opt("", "Projet (" + A.NOM_AMBIANCE[P().ambiance] + ")", t.ambiance || "")}${["nr30", "nr40", "industriel"].map(k => opt(k, A.NOM_AMBIANCE[k], t.ambiance || "")).join("")}</select>`, "ambiance");
-    h += champ("Coudes à 90°", `<input type="number" min="0" step="1" data-t="coudes90" value="${t.coudes90 || 0}">`, "coudes") +
-      champ("Coudes à 45°", `<input type="number" min="0" step="1" data-t="coudes45" value="${t.coudes45 || 0}">`, "coudes");
+    if (!depuisSource) h += champ("Piquage à l'origine", `<select data-t="piquage">${opt("", "Projet (" + (Number(P().piquage) === 45 ? 45 : 90) + "°)", t.piquage || "")}${opt("90", "À 90°", t.piquage || "")}${opt("45", "À 45°", t.piquage || "")}</select>`, "piquage");
+    h += champ("Coudes à 90°", `<input type="number" min="0" step="1" data-t="coudes90" value="${t.coudesMan ? t.coudesMan.c90 : ""}" placeholder="${calc.c90} (tracé)">`, "coudes") +
+      champ("Coudes à 45°", `<input type="number" min="0" step="1" data-t="coudes45" value="${t.coudesMan ? t.coudesMan.c45 : ""}" placeholder="${calc.c45} (tracé)">`, "coudes");
     h += `</div><div class="acc-liste">` + (t.accessoires || []).map((a, i) =>
       `<div class="acc-ligne"><select data-acc="${i}" data-k="type" aria-label="Accessoire">${ACCESSOIRES.map(([k, l]) => opt(k, l, a.type || "autre")).join("")}</select>` +
       `<input type="number" min="0" step="1" data-acc="${i}" data-k="pa" value="${a.pa ?? ""}" aria-label="Perte de charge (Pa)" placeholder="Pa"><span class="unite">Pa</span>` +
@@ -235,21 +306,22 @@
     return h;
   }
   function panneau() {
-    const el = $("panneau"), sel = syn.sel;
+    const el = $("panneau"), sel = trc.sel;
     if (!sel) {
-      el.innerHTML = `<p class="vide" style="margin-top:0">Cliquez un élément du synoptique pour le modifier.</p>
-        <p class="vide">Pour saisir : outil Tracer, puis partez du ventilateur et tracez de nœud en nœud, à angle droit ; chaque départ du ventilateur est un réseau (soufflage, reprise, air neuf, rejet), à choisir sur son premier tronçon. Un nœud en bout de ligne devient une bouche par le bouton "En bouche". Le bouton "Ventilateur" ajoute une autre CTA ou un autre caisson. Glisser le bord haut d'un niveau l'agrandit. Suppr efface l'élément, Échap arrête un tracé.</p>`;
+      el.innerHTML = `<p class="vide" style="margin-top:0">Cliquez un élément du plan pour le modifier.</p>
+        <ol class="vide pas-a-pas"><li>Choisir le niveau, importer son fond de plan (PDF ou image), caler l'échelle sur une cote connue, puis le point commun à tous les niveaux.</li><li>Poser le ventilateur.</li><li>Choisir le réseau actif (soufflage, reprise, air neuf, rejet) et tracer à l'outil Gaine ; Page haut ou bas pose une colonne.</li><li>À l'outil Bouche, cliquer dans chaque pièce : l'antenne se tire seule.</li></ol>
+        <p class="vide">Longueurs, coudes et sections se lisent sur le tracé. Raccourcis : G gaine, B bouche, S ou Échap sélection, Suppr efface, Ctrl+Z annule, molette zoome.</p>`;
       return;
     }
     const ALERTES = `<ul class="alertes sel-alertes" id="selAlertes"></ul>`;
     let t = null, n = null;
     if (sel.type === "troncon") {
       t = reseau.troncons.find(x => x.id === sel.id);
-      if (!t) { syn.sel = null; return panneau(); }
+      if (!t) { trc.sel = null; return panneau(); }
       el.innerHTML = ALERTES + blocTroncon(t) + `<button type="button" class="btn sec petit danger" data-action="supprimer" data-ico="corbeille">Supprimer le tronçon</button>`;
     } else {
       n = noeud(sel.id);
-      if (!n) { syn.sel = null; return panneau(); }
+      if (!n) { trc.sel = null; return panneau(); }
       const nomEt = (P().etages[n.etage] || {}).nom || "";
       const tt = n.type === "groupe" ? typeTerminal(n.id) : null;
       const titre = n.type === "source" ? "Ventilateur" : n.type === "groupe" ? { bouche: "Bouche", prise: "Prise d'air neuf", rejet: "Rejet" }[tt] : "Nœud";
@@ -272,10 +344,10 @@
           if (!vm) h += champ("Perte de la bouche (Pa)", `<input type="number" min="0" step="1" data-n="perte" value="${n.perte ?? ""}" placeholder="${defaut.pa[P().niveauComposants || "normale"]} (défaut)">`, "perteBouche");
           if (tt === "rejet" && P().usage === "habitation") h += `<label class="case pleine"><input type="checkbox" data-n="rejetVertical" ${n.rejetVertical === false ? "" : "checked"}> <span data-aide="rejet">Rejet vertical, vers le haut</span></label>`;
         } else {
-          h += champ("Type", `<select data-n="type"><option value="noeud" selected>Nœud</option><option value="groupe">Bouche</option></select>`);
+          if (T.boutLibre(reseau, n)) h += champ("Type", `<select data-n="type"><option value="noeud" selected>Bout de gaine</option><option value="groupe">Bouche</option></select>`);
           if (P().usage === "habitation") h += `<label class="case pleine"><input type="checkbox" data-n="logement" ${n.logement ? "checked" : ""}> <span data-aide="logement">Entrée de logement</span></label>`;
         }
-        h += champ("Hauteur (m)", `<input type="number" step="0.1" data-n="hauteur" value="${n.hauteur || 0}">`, "hauteurNoeud") + `</div>`;
+        h += champ("Hauteur de l'axe (m)", `<input type="number" step="0.1" data-n="hauteur" value="${n.hauteur || 0}">`, "hauteurNoeud") + `</div>`;
         t = reseau.troncons.find(x => x.vers === n.id);
       }
       h += `</section>`;
@@ -285,7 +357,7 @@
       el.querySelectorAll("[data-n]").forEach(inp => inp.addEventListener(inp.type === "checkbox" || inp.tagName === "SELECT" ? "change" : "input", () => {
         const k = inp.dataset.n;
         if (inp.type === "checkbox") { if (k === "rejetVertical") n[k] = inp.checked; else n[k] = inp.checked; }
-        else if (k === "type") { if (inp.value === "groupe") { n.seul = true; if (!syn.transformer(n.id, "groupe")) { delete n.seul; inp.value = n.type; } else panneauGarde(); } return; }
+        else if (k === "type") { if (inp.value === "groupe") { avant(); T.enBouche(n, { debit: Number($("debitBouche").value) || 0 }); recalculer(); panneauGarde(); } return; }
         else if (k === "appareil") { changerAppareil(n, inp.value); return; }
         else if (k === "fuites") { n.fuites = inp.value; recalculer(); panneauGarde(); return; }
         else if (k === "zone") { if (inp.value) n.zone = inp.value; else delete n.zone; }
@@ -308,7 +380,7 @@
     }
     if (t) lierTroncon(el, t);
     const b = el.querySelector("[data-action=supprimer]");
-    if (b) b.addEventListener("click", () => syn.supprimer(sel));
+    if (b) b.addEventListener("click", () => trc.supprimer());
     CHARTE.poserIcones(el); CHARTE.poserAides(el);
   }
   // Changement d'appareil : réseaux des départs et composants adaptés ; une VMC collective est en habitation
@@ -332,11 +404,17 @@
   function lierTroncon(el, t) {
     el.querySelectorAll("[data-t]").forEach(inp => inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", () => {
       const k = inp.dataset.t, v = inp.value;
-      if (k === "longueur") t.longueur = Math.max(0, Number(v) || 0);
-      else if (["coudes90", "coudes45"].includes(k)) t[k] = Math.max(0, Math.round(Number(v) || 0));
+      if (k === "longueur") { if (v === "") delete t.lonMan; else t.lonMan = Math.max(0, Number(v) || 0); }
+      else if (["coudes90", "coudes45"].includes(k)) {
+        const c = t.coudesMan || T.mesurer(reseau, t);
+        t.coudesMan = { c90: c.c90, c45: c.c45 };
+        t.coudesMan[k === "coudes90" ? "c90" : "c45"] = Math.max(0, Math.round(Number(v) || 0));
+        if (v === "") delete t.coudesMan;
+      }
       else if (["l", "h", "d", "hauteurMax"].includes(k)) { if (v === "" || !(Number(v) > 0)) delete t[k]; else t[k] = Number(v); }
       else if (k === "forme") { if (v) t.forme = v; else delete t.forme; delete t.d; delete t.l; delete t.h; recalculer(); panneauGarde(); return; }
       else if (k === "ambiance") { if (v) t.ambiance = v; else delete t.ambiance; }
+      else if (k === "piquage") { if (v) t.piquage = Number(v); else delete t.piquage; }
       else if (k === "reseau") { t.reseau = v; recalculer(); panneauGarde(); return; }
       else t[k] = v;
       recalculer();
@@ -352,13 +430,13 @@
     if (ba) ba.addEventListener("click", () => { (t.accessoires = t.accessoires || []).push({ type: "clapet", nom: "Clapet coupe-feu", pa: null }); recalculer(); panneauGarde(); message("Saisir la perte de charge de l'accessoire (Pa), donnée par son fabricant."); });
   }
   function resultatSelection() {
-    if (!syn.sel) return;
+    if (!trc.sel) return;
     let t = null;
-    if (syn.sel.type === "troncon") t = reseau.troncons.find(x => x.id === syn.sel.id);
-    else t = reseau.troncons.find(x => x.vers === syn.sel.id);
+    if (trc.sel.type === "troncon") t = reseau.troncons.find(x => x.id === trc.sel.id);
+    else t = reseau.troncons.find(x => x.vers === trc.sel.id);
     const ul = $("selAlertes");
     if (ul && resultat) {
-      const ids = new Set([syn.sel.id, t && t.id, t && t.vers].filter(Boolean));
+      const ids = new Set([trc.sel.id, t && t.id, t && t.vers].filter(Boolean));
       const al = resultat.alertes.filter(a => ids.has(a.cible));
       ul.innerHTML = al.map(a => `<li class="${a.niveau === "info" ? "info" : a.niveau}">${esc(a.texte)}</li>`).join("");
       ul.hidden = !al.length;
@@ -487,7 +565,7 @@
 
     // métré
     $("tabMetre").innerHTML = `<thead><tr><th>Section</th><th>Réseaux</th><th class="d">Longueur (m)</th><th class="d">Surface (m²)</th></tr></thead><tbody>${r.metre.map(m => `<tr><td>${esc(m.section)}</td><td>${esc(m.reseaux.join(", "))}</td><td class="d">${fmt(m.L, 1)}</td><td class="d">${fmt(m.surface, 1)}</td></tr>`).join("") || `<tr><td colspan="4" class="vide">Pas encore de gaine.</td></tr>`}</tbody>`;
-    const hyp = [...r.hypotheses, "Métré : longueurs développées saisies, raccords non comptés ; surface = périmètre x longueur.",
+    const hyp = [...r.hypotheses, "Métré : longueurs mesurées sur le tracé (ou saisies), raccords non comptés ; surface = périmètre x longueur.",
       r.fuites ? `Fuites : classe ${r.fuites.classe}, ${fmt(r.fuites.total, 1)} m³/h en tout, comptées dans les débits.` : "Fuites des réseaux non comptées (aucune classe d'étanchéité choisie)."];
     $("hypotheses").innerHTML = hyp.map(h => `<li>${esc(h)}</li>`).join("");
     resumer(al);
@@ -511,9 +589,10 @@
   function parametres() {
     const p = P();
     $("pUsage").value = p.usage; $("pCritere").value = p.critere; $("pAmbiance").value = p.ambiance; $("pPerte").value = p.perteCible;
-    $("pForme").value = p.forme; $("pRectangle").value = p.rectangle; $("pHauteur").value = p.hauteurMax > 0 ? p.hauteurMax : "";
+    $("pForme").value = p.forme; $("pRectangle").value = p.rectangle; $("pSeuil").value = p.seuil; $("pPlat").value = p.plat; $("pDmin").value = p.dmin; $("fMixte").hidden = p.forme !== "mixte"; $("pHauteur").value = p.hauteurMax > 0 ? p.hauteurMax : "";
     $("pMateriau").value = p.materiau;
     $("pRayon").innerHTML = SING.RAYONS.map(r => opt(r.id, r.nom, p.rayon || "standard")).join("");
+    $("pPiquage").value = Number(p.piquage) === 45 ? "45" : "90";
     $("pEtancheite").innerHTML = opt("", "Fuites non comptées", p.etancheite || "") + Object.keys(DON.ETANCHEITE.classes).map(k => opt(k, "Classe " + k, p.etancheite || "")).join("");
     $("pNiveau").value = p.niveauComposants; $("pRendement").value = p.rendement;
     critere();
@@ -531,77 +610,161 @@
       (p.critere === "abaque" ? "Débit admis par section selon l'ambiance, tableaux de l'ancien standard de l'équipe (règle interne)." : p.critere === "perte" ? "Plus petite section dont la perte linéique reste sous la valeur visée." : hab ? "" : "Plus petite section dont la vitesse reste sous la limite du type de tronçon.") +
       (sources().some(n => n.appareil === "vmc") ? " VMC collective : sections du tableau 1 du NF DTU 68.3 P1-1-2 (1 Pa/m), quel que soit ce critère." : "");
   }
-  const lies = { pUsage: "usage", pCritere: "critere", pAmbiance: "ambiance", pPerte: "perteCible", pForme: "forme", pRectangle: "rectangle", pHauteur: "hauteurMax", pMateriau: "materiau", pRayon: "rayon", pEtancheite: "etancheite", pNiveau: "niveauComposants", pRendement: "rendement" };
+  const lies = { pSeuil: "seuil", pPlat: "plat", pDmin: "dmin", pUsage: "usage", pCritere: "critere", pAmbiance: "ambiance", pPerte: "perteCible", pForme: "forme", pRectangle: "rectangle", pHauteur: "hauteurMax", pMateriau: "materiau", pRayon: "rayon", pPiquage: "piquage", pEtancheite: "etancheite", pNiveau: "niveauComposants", pRendement: "rendement" };
   for (const [id, k] of Object.entries(lies)) $(id).addEventListener($(id).tagName === "SELECT" ? "change" : "input", e => {
     const v = e.target.value;
-    P()[k] = e.target.type === "number" ? (v === "" ? 0 : Number(v) || 0) : (k === "etancheite" && !v ? null : v);
+    P()[k] = e.target.type === "number" || k === "piquage" ? (v === "" ? 0 : Number(v) || 0) : (k === "etancheite" && !v ? null : v);
     if (k === "usage" || k === "critere") critere();
+    if (k === "forme") $("fMixte").hidden = v !== "mixte";
     recalculer(); panneau();
   });
   function niveaux() {
     const et = P().etages;
     $("listeEtages").innerHTML = et.map((e, i) => `<tr><td><input type="text" data-e="${i}" data-k="nom" value="${esc(e.nom)}" aria-label="Nom du niveau"></td>
-      <td><input type="number" step="0.1" data-e="${i}" data-k="altitude" value="${e.altitude}" aria-label="Altitude"></td></tr>`).reverse().join("");
+      <td><input type="number" step="0.1" data-e="${i}" data-k="altitude" value="${e.altitude}" aria-label="Altitude"></td>
+      <td><input type="number" step="0.1" min="0" data-e="${i}" data-k="hg" value="${e.hg ?? T.HG}" aria-label="Hauteur des gaines"></td></tr>`).reverse().join("");
     $("listeEtages").querySelectorAll("input").forEach(inp => inp.addEventListener("input", () => {
-      const e = et[Number(inp.dataset.e)];
-      e[inp.dataset.k] = inp.dataset.k === "altitude" ? Number(inp.value) || 0 : inp.value;
-      recalculer();
+      const i = Number(inp.dataset.e), e = et[i], k = inp.dataset.k;
+      if (k === "hg") {   // les noeuds posés à l'ancienne hauteur suivent
+        const avantH = e.hg ?? T.HG, h = Number(inp.value) || 0;
+        for (const n of reseau.noeuds) if ((n.etage || 0) === i && n.type !== "source" && Math.abs((n.hauteur || 0) - avantH) < 1e-6) n.hauteur = h;
+        e.hg = h;
+      } else e[k] = k === "altitude" ? Number(inp.value) || 0 : inp.value;
+      recalculer(); ongletsNiveaux();
     }));
+    ongletsNiveaux();
   }
-  $("bAjoutEtage").addEventListener("click", () => {
+  function ajouterNiveau() {
     const et = P().etages, der = et[et.length - 1];
-    et.push({ nom: "R+" + et.length, altitude: Math.round(((der ? der.altitude : 0) + 3) * 10) / 10 });
-    niveaux(); recalculer(); syn.cadrer();
-  });
+    avant();
+    et.push({ nom: "R+" + et.length, altitude: Math.round(((der ? der.altitude : 0) + 3) * 10) / 10, hg: der ? der.hg ?? T.HG : T.HG });
+    niveaux(); recalculer();
+  }
+  $("bAjoutEtage").addEventListener("click", ajouterNiveau);
   $("bRetireEtage").addEventListener("click", () => {
     const et = P().etages;
     if (et.length <= 1) return;
     const i = et.length - 1;
     if (reseau.noeuds.some(n => n.etage === i)) { message("Ce niveau porte encore des éléments : les déplacer d'abord."); return; }
-    et.pop(); niveaux(); recalculer(); syn.cadrer();
+    avant(); et.pop(); if (trc.niveau >= et.length) trc.niveau = et.length - 1; niveaux(); recalculer();
   });
 
-  /* ---------------- bouche et ventilateur */
-  document.querySelector('.outils [data-action="seul"]').addEventListener("click", () => {
-    if (!syn.possibles().seul.ok) return;
-    const n = noeud(syn.sel.id);
-    n.seul = true;
-    if (!syn.transformer(n.id, "groupe")) { delete n.seul; return; }
-    panneauGarde();
+  /* ---------------- onglets des niveaux et fonds de plan */
+  function ongletsNiveaux() {
+    const et = P().etages;
+    if (trc.niveau >= et.length) trc.niveau = et.length - 1;
+    const occupes = new Set(reseau.noeuds.map(n => n.etage || 0));
+    $("ongletsNiveaux").innerHTML = et.map((e, i) => `<button type="button" role="tab" aria-selected="${i === trc.niveau}" data-niveau="${i}" title="${e.fond ? "Fond : " + esc(e.fond.nom) + (e.fond.cale ? ", calé" : ", échelle à caler") : "Pas de fond de plan"}">${esc(e.nom)}${occupes.has(i) ? " •" : ""}${e.fond && !e.fond.cale ? " !" : ""}</button>`).join("");
+    const fond = et[trc.niveau].fond;
+    for (const id of ["bCaler", "bRepere", "bRetirerFond", "opacite"]) $(id).disabled = !fond;
+    if (fond) $("opacite").value = fond.opacite ?? 0.55;
+    $("bMonter").disabled = trc.niveau >= et.length - 1; $("bDescendre").disabled = trc.niveau <= 0;
+  }
+  $("ongletsNiveaux").addEventListener("click", e => {
+    const b = e.target.closest("[data-niveau]");
+    if (!b) return;
+    if (trc.trait) trc.terminer();
+    trc.allerNiveau(Number(b.dataset.niveau));
   });
-  document.querySelector('.outils [data-action="compteur"]').addEventListener("click", () => {
-    const k = sources().length + 1;
-    let x = 0;
-    for (const n of reseau.noeuds) x = Math.max(x, syn.emprise(n).x1);
-    const n = { id: syn.nouvelId("V", reseau.noeuds.filter(m => /^V\d+$/.test(m.id))), nom: "Ventilateur " + k, type: "source", appareil: "caisson", composants: IA.composantsDefaut("caisson", P().niveauComposants), etage: 0, hauteur: 0, x: Math.round((x + 180) / 10) * 10, y: syn.yNiveau(0) };
-    reseau.noeuds.push(n);
-    syn.sel = { type: "noeud", id: n.id };
-    recalculer(); panneau(); syn.cadrer();
-    message(`${n.nom} ajouté à droite : choisissez son appareil, puis tracez ses réseaux depuis lui.`);
+  $("bNiveauPlus").addEventListener("click", ajouterNiveau);
+  $("bFond").addEventListener("click", () => $("fichierFond").click());
+  async function poserFond(image, nom) {
+    const i = trc.niveau, et = P().etages[i];
+    const id = F.nouvelId();
+    const ok = await F.ecrire(id, image.data);
+    const modele = P().etages.map(e => e.fond).find(x => x && x.cale && x.w === image.w);
+    const mpp = modele ? modele.mpp : 50 / image.w;
+    let ox = 0, oy = 0;
+    if (et.fond) { ox = et.fond.ox; oy = et.fond.oy; }
+    avant();
+    et.fond = { id, nom, w: image.w, h: image.h, mpp, ox, oy, opacite: 0.55, cale: !!modele };
+    memoriser(); ongletsNiveaux(); trc.cadrer();
+    if (!ok) message("Fond affiché, mais le navigateur refuse de le garder : enregistrez le projet dans un fichier.");
+    else if (modele) message("Fond posé à l'échelle des autres niveaux. Vérifiez une cote, puis le point commun.");
+    else { message("Fond posé. Calez l'échelle : deux clics sur une cote connue."); trc.choisirOutil("caler"); }
+  }
+  async function importerFond(fichier) {
+    try {
+      if (/\.pdf$/i.test(fichier.name) || fichier.type === "application/pdf") {
+        message("Lecture du PDF...");
+        const pdf = await F.ouvrirPdf(fichier);
+        if (pdf.pages === 1) return await poserFond(await pdf.rendre(1), fichier.name);
+        $("listePages").innerHTML = "";
+        $("dlgPages").showModal();
+        for (let k = 1; k <= Math.min(pdf.pages, 40); k++) {
+          if (!$("dlgPages").open) return;
+          const v = await pdf.rendre(k, 320);
+          const bt = document.createElement("button");
+          bt.type = "button"; bt.innerHTML = `<img src="${v.data}" alt=""><span>Page ${k}</span>`;
+          bt.addEventListener("click", async () => { $("dlgPages").close(); poserFond(await pdf.rendre(k), `${fichier.name}, page ${k}`); });
+          $("listePages").appendChild(bt);
+        }
+      } else await poserFond(await F.depuisImage(fichier), fichier.name);
+    } catch (err) { console.error(err); message(err.message && /start\.bat|illisible/i.test(err.message) ? err.message : "Ce fond de plan n'a pas pu être lu."); }
+  }
+  $("fichierFond").addEventListener("change", e => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (f) importerFond(f);
   });
+  $("plan").addEventListener("dragover", e => e.preventDefault());
+  $("plan").addEventListener("drop", e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) importerFond(f); });
+  $("btnPagesFermer").addEventListener("click", () => $("dlgPages").close());
+  $("btnCalageFermer").addEventListener("click", () => { $("dlgCalage").close(); trc.choisirOutil("selection"); });
+  $("bCaler").addEventListener("click", () => trc.choisirOutil("caler"));
+  $("bRepere").addEventListener("click", () => trc.choisirOutil("repere"));
+  $("bRetirerFond").addEventListener("click", () => { const e = P().etages[trc.niveau]; if (!e.fond) return; avant(); delete e.fond; memoriser(); ongletsNiveaux(); trc.dessiner(); });
+  $("opacite").addEventListener("input", e => { const f = P().etages[trc.niveau].fond; if (f) { f.opacite = Number(e.target.value); trc.dessiner(); memoriser(); } });
+  $("dessous").addEventListener("change", e => { trc.dessous = e.target.checked; trc.dessiner(); });
+
+  /* ---------------- outils du tracé */
+  document.querySelectorAll("#outilsTrace [data-outil]").forEach(b => b.addEventListener("click", () => { trc.choisirOutil(b.dataset.outil); $("plan").focus(); }));
+  $("bMonter").addEventListener("click", () => { trc.monter(1); ongletsNiveaux(); $("plan").focus(); });
+  $("bDescendre").addEventListener("click", () => { trc.monter(-1); ongletsNiveaux(); $("plan").focus(); });
+  $("bAnnuler").addEventListener("click", () => revenir(annules, refaits));
+  $("bRefaire").addEventListener("click", () => revenir(refaits, annules));
+  $("bCadrer").addEventListener("click", () => trc.cadrer());
+  document.addEventListener("keydown", e => {
+    if ($("onglet-reseau").hidden || document.querySelector("dialog[open]") || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); revenir(e.shiftKey ? refaits : annules, e.shiftKey ? annules : refaits); return; }
+    if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); revenir(refaits, annules); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") { if (trc.trait) trc.abandonner(); else if (trc.outil !== "selection") trc.choisirOutil("selection"); else trc.selectionner(null); }
+    else if (e.key === "Enter") { if (trc.trait) { e.preventDefault(); trc.terminer(); } }
+    else if (e.key === "Backspace" && trc.trait) { e.preventDefault(); trc.retirerPoint(); }
+    else if (e.key === "Delete" || e.key === "Backspace") { if (trc.sel) { e.preventDefault(); trc.supprimer(); } }
+    else if (e.key === "PageUp") { e.preventDefault(); trc.monter(1); ongletsNiveaux(); }
+    else if (e.key === "PageDown") { e.preventDefault(); trc.monter(-1); ongletsNiveaux(); }
+    else if (k === "g") trc.choisirOutil("gaine");
+    else if (k === "b") trc.choisirOutil("bouche");
+    else if (k === "s") trc.choisirOutil("selection");
+    else if (e.key === " ") { trc.espace = true; e.preventDefault(); }
+  });
+  document.addEventListener("keyup", e => { if (e.key === " ") trc.espace = false; });
 
   /* ---------------- fichiers */
-  $("bCadrer").addEventListener("click", () => syn.cadrer());
   function remplacer(r) {
-    reseau = r;
-    reseau.parametres = Object.assign(JSON.parse(JSON.stringify(A.PARAMETRES_DEFAUT)), reseau.parametres || {});
-    if (!reseau.parametres.etages || !reseau.parametres.etages.length) reseau.parametres.etages = [{ nom: "RDC", altitude: 0 }];
-    syn.normaliser(); syn.sel = null;
-    { const s = reseau.noeuds.find(n => n.type === "source"); if (s) syn.sel = { type: "noeud", id: s.id }; }
+    reseau = adopter(r);
+    trc.sel = null; trc.trait = null; trc.niveau = 0;
+    annules.length = 0; refaits.length = 0; boutonsAnnuler();
+    const s = reseau.noeuds.find(n => n.type === "source");
+    if (s) { trc.sel = { type: "noeud", id: s.id }; trc.niveau = s.etage || 0; }
     initAffaire();
-    parametres(); recalculer(); panneau();
-    if (!$("onglet-reseau").hidden) syn.cadrer(); else cadre = false;
+    parametres(); recalculer(); panneau(); ongletsNiveaux();
+    if (!$("onglet-reseau").hidden) trc.cadrer(); else cadre = false;
+    F.charger(P().etages.map(e => e.fond && e.fond.id)).then(() => trc.dessiner());
   }
   $("bNouveau").addEventListener("click", () => { if (confirm("Effacer le réseau en cours ?")) remplacer(vierge()); });
   function chargerExemple(type) {
     if (reseau.troncons.length && !confirm("Remplacer le réseau en cours par l'exemple ?")) return;
-    const r = IA.completer(IA.exemple(type)).reseau;
-    reseau = r; syn.disposer(); remplacer(r);
+    remplacer(IA.completer(IA.exemple(type)).reseau);
   }
   $("bExemple").addEventListener("click", () => chargerExemple("cta"));
   $("bExempleVmc").addEventListener("click", () => chargerExemple("vmc"));
   $("bEnregistrer").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ format: "calculette-gaines-ventilation 1", ...reseau }, null, 1)], { type: "application/json" });
+    const fonds = {};
+    for (const e of P().etages) if (e.fond && F.lire(e.fond.id)) fonds[e.fond.id] = F.lire(e.fond.id);
+    const blob = new Blob([JSON.stringify({ format: "calculette-gaines-ventilation 2", ...reseau, fonds }, null, 1)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = (reseau.projet || "reseau").replace(/[\\/:*?"<>|]+/g, "_") + " - gaines de ventilation.json";
@@ -614,9 +777,74 @@
     try {
       const r = JSON.parse(await f.text());
       if (!Array.isArray(r.noeuds) || !Array.isArray(r.troncons)) throw new Error();
-      delete r.format; remplacer(r);
-    } catch (err) { message("Ce fichier n'est pas un réseau de la calculette."); }
+      for (const [id, data] of Object.entries(r.fonds || {})) await F.ecrire(id, data);
+      delete r.format; delete r.fonds; remplacer(r);
+    } catch (err) { console.error(err); message("Ce fichier n'est pas un réseau de la calculette."); }
   });
+
+  /* ---------------- vue 3D et planches */
+  function options3D() {
+    const reseaux = $("v3Reseaux").value, niv = $("v3Niveau").value;
+    return { reseaux: reseaux === "tous" ? null : (V.GROUPES.find(g => g.cle === reseaux) || {}).reseaux, etage: niv === "" ? null : Number(niv),
+      azimut: $("v3Angle").value === "auto" ? "auto" : Number($("v3Angle").value), ecart: Number($("v3Ecart").value), grossir: Number($("v3Grossir").value),
+      numeros: $("v3Numeros").checked, sections: $("v3Sections").checked, niveaux: $("v3Sols").checked };
+  }
+  function vue3D() {
+    const sel = $("v3Niveau"), cur = sel.value;
+    sel.innerHTML = `<option value="">Tous les niveaux</option>` + P().etages.map((e, i) => `<option value="${i}">${esc(e.nom)}</option>`).join("");
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : "";
+    if (!$("onglet-vue3d").hidden) {
+      const svg = $("vue3d"), L = Math.max(320, svg.clientWidth || 900), H = Math.max(320, svg.clientHeight || 560);
+      // au-delà de 200 tronçons à l'écran, les numéros couvrent le dessin : on choisit un niveau, ou les planches
+      const o = options3D(), nb = reseau.troncons.filter(t => { const x = resultat && resultat.troncons[t.id]; if (!x || (o.reseaux && !o.reseaux.includes(x.reseau))) return false; return o.etage == null || [t.de, t.vers].some(i => ((noeud(i) || {}).etage || 0) === o.etage); }).length;
+      const trop = o.numeros && nb > 200;
+      const r = V.rendu(reseau, resultat, { ...o, numeros: o.numeros && !trop, sections: o.sections && !trop, largeur: L, hauteur: H, police: 11, interactif: true });
+      svg.setAttribute("viewBox", `0 0 ${L} ${H}`);
+      svg.innerHTML = r.svg || `<text x="${L / 2}" y="${H / 2}" text-anchor="middle" font-size="14" fill="#777">Tracez un réseau pour le voir en volume.</text>`;
+      $("v3Info").textContent = trop ? `${nb} tronçons à l'écran : les numéros sont masqués. Choisir un niveau pour les lire, ou imprimer les planches.` : r.manques ? `${r.manques} numéros sans place à cette échelle : ils sont répartis sur les planches.` : "";
+    }
+    apercu3D();
+  }
+  function apercu3D() {
+    const svg = $("apercu3d");
+    const voulu = $("voirApercu").checked && reseau.troncons.length > 0;
+    svg.style.display = voulu ? "" : "none";
+    if (!voulu || $("onglet-reseau").hidden) return;
+    const L = svg.clientWidth || 320, H = svg.clientHeight || 220;
+    const r = V.rendu(reseau, resultat, { largeur: L, hauteur: H, police: 9, numeros: false, azimut: "auto", ecart: 1.6, grossir: 1.5 });
+    svg.setAttribute("viewBox", `0 0 ${L} ${H}`);
+    svg.innerHTML = r.svg;
+  }
+  for (const id of ["v3Reseaux", "v3Niveau", "v3Angle", "v3Ecart", "v3Grossir", "v3Numeros", "v3Sections", "v3Sols"]) $(id).addEventListener("change", vue3D);
+  $("voirApercu").addEventListener("change", apercu3D);
+  $("vue3d").addEventListener("click", e => { const g = e.target.closest("[data-t]"); if (g) voir({ type: "troncon", id: g.dataset.t }); });
+  const secCourte = s => s ? (s.d ? "Ø" + s.d : s.l + "x" + s.h) : "-";
+  // Planches A3 et tableau des tronçons, dans un nouvel onglet à imprimer
+  function planches() {
+    if (!resultat || !reseau.troncons.length) { message("Rien à imprimer : tracez d'abord le réseau."); return; }
+    const o = options3D(), feuilles = V.planches(reseau, resultat, { affaire: reseau.affaire, azimut: o.azimut, grossir: o.grossir });
+    const pages = feuilles.map(p => `<section class="page">${p.svg}</section>`);
+    for (const g of V.GROUPES) {
+      const lignes = reseau.troncons.filter(t => resultat.troncons[t.id] && g.reseaux.includes(resultat.troncons[t.id].reseau)).map(t => { const x = resultat.troncons[t.id]; return [t.id.replace(/^T/, ""), A.RESEAUX[x.reseau].court, secCourte(x.section), fmt(x.q, 0), fmt(x.v, 1), fmt(x.L, 1), fmt(x.dp, 1)]; });
+      const PAR = 58;
+      for (let i = 0; i < lignes.length; i += PAR * 3) {
+        const cols = [0, 1, 2].map(k => lignes.slice(i + k * PAR, i + (k + 1) * PAR)).filter(c => c.length);
+        pages.push(`<section class="page tableau"><h1>${esc((reseau.affaire || {}).projet || reseau.projet || "Réseaux aérauliques")}</h1><h2>Tronçons : ${esc(g.titre.toLowerCase())}</h2><div class="colonnes">${cols.map(c => `<table><thead><tr><th>N°</th><th>Réseau</th><th>Section</th><th>m³/h</th><th>m/s</th><th>m</th><th>Pa</th></tr></thead><tbody>${c.map(l => `<tr>${l.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`).join("")}</div></section>`);
+      }
+    }
+    const w = window.open("", "_blank");
+    if (!w) { message("Le navigateur a bloqué l'onglet : autorisez les fenêtres pour cette page."); return; }
+    w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc((reseau.affaire || {}).projet || "Synoptique aéraulique")} : synoptique 3D</title><style>
+      @page{size:A3 landscape;margin:0}body{margin:0;background:#777;font-family:Calibri,'Segoe UI',Arial,sans-serif}
+      .page{width:420mm;height:296.6mm;margin:8px auto;background:#fff;overflow:hidden;break-after:page}.page>svg{display:block;width:100%;height:100%}
+      .tableau{padding:10mm;box-sizing:border-box;color:#222}.tableau h1{font-size:14pt;margin:0}.tableau h2{font-size:11pt;margin:1mm 0 3mm;font-weight:600}
+      .colonnes{display:flex;gap:6mm;align-items:flex-start}table{border-collapse:collapse;width:129mm;font-size:8.5pt}th{text-align:right;border-bottom:.4mm solid #222;padding:.5mm 1mm}td{text-align:right;border-bottom:.1mm solid #bbb;padding:.25mm 1mm}
+      th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}
+      .barre{position:fixed;top:8px;right:8px}.barre button{font:inherit;padding:6px 14px}
+      @media print{body{background:#fff}.page{margin:0}.barre{display:none}}</style></head><body><div class="barre"><button onclick="print()">Imprimer ou enregistrer en PDF (A3 paysage)</button></div>${pages.join("")}</body></html>`);
+    w.document.close();
+  }
+  $("bPlanches").addEventListener("click", planches);
 
   /* ---------------- note de calcul */
   const NB = window.NOTE_B27;
@@ -626,6 +854,15 @@
     const change = k => { if (k === "projet") reseau.projet = reseau.affaire.projet; memoriser(); };
     NB.formulaireAffaire($("formAffaire"), reseau.affaire, change, ["projet", "lieu", "etabli", "indice"]);
     NB.formulaireAffaire($("formNote"), reseau.affaire, change, ["phase", "numero", "reference", "date", "moa", "moaAdresse", "archi", "archiAdresse", "verifie"]);
+  }
+  // Réglage des piquages, en clair : projet, tronçons qui s'en écartent, 45° réellement calculés
+  function textePiquages() {
+    const projet = Number(P().piquage) === 45 ? 45 : 90, autre = projet === 45 ? 90 : 45;
+    const ecarts = reseau.troncons.filter(t => resultat.troncons[t.id] && Number(t.piquage) === autre);
+    let x = `${projet}°` + (ecarts.length ? ` ; ${autre}° sur ${ecarts.length} tronçon${ecarts.length > 1 ? "s" : ""} (${ecarts.slice(0, 8).map(t => t.id).join(", ")}${ecarts.length > 8 ? "..." : ""})` : "");
+    const q = resultat.piquages, gardes = q.confluence + q.rectangulaire;
+    if (q.appliques || gardes) x += ` ; ${q.appliques} piquage${q.appliques > 1 ? "s" : ""} calculé${q.appliques > 1 ? "s" : ""} à 45°` + (gardes ? `, ${gardes} avec les pertes à 90° faute de valeur sûre à 45°` : "");
+    return x;
   }
   function note() {
     const r = resultat, p = P(), a = reseau.affaire;
@@ -657,6 +894,7 @@
       ["Critère de dimensionnement", crit + (vmcs.length ? " ; VMC collective : tableau 1 du NF DTU 68.3 P1-1-2, 1 Pa/m au plus" : ""), vmcs.length ? "choix de l'ingénieur ; NF DTU 68.3 P1-1-2 § 5.1.1" : "choix de l'ingénieur"],
       ["Forme par défaut", A.NOM_FORME[p.forme] + (p.forme !== "circulaire" ? (p.rectangle === "plate" ? ", la plus plate admise" : ", la plus compacte") : ""), "choix du projet"],
       ["Hauteur disponible", p.hauteurMax > 0 ? fmt(p.hauteurMax, 0) + " mm" : "sans limite", "plans"],
+      ["Piquages des tés", textePiquages(), "choix du projet"],
       ["Masse volumique de l'air", "1,2 kg/m³", "NF DTU 68.3 P1-1-1 § A.1"],
       ["Étanchéité des réseaux", p.etancheite ? "classe " + p.etancheite : "fuites non comptées", "choix du projet"],
       ["Pertes des composants par défaut", { faible: "faibles", normale: "normales", importante: "importantes" }[p.niveauComposants], "FD CEN/TR 16798-4, tableau 11"],
@@ -680,8 +918,13 @@
     ]);
 
     n.titre1("Synoptique");
-    syn.cadrer();
-    n.figureSvg(NB.copieSynoptique($("synoptique")), "Synoptique des réseaux : tronçon, section, débit et vitesse ; débit et pression du circuit à chaque bouche.");
+    for (const g of V.GROUPES) {
+      const nb = reseau.troncons.filter(t => r.troncons[t.id] && g.reseaux.includes(r.troncons[t.id].reseau)).length;
+      if (!nb) continue;
+      const haut = nb > 60 ? 170 : 130;
+      const vue = V.rendu(reseau, r, { reseaux: g.reseaux, largeur: 180, hauteur: haut, police: 2.2, azimut: "auto", ecart: nb > 60 ? 2 : 1.4, grossir: 1.5, numeros: nb <= 90, sections: nb <= 30 });
+      n.figureSvg(V.svgDoc(180, haut, vue.svg), `${g.titre} : axonométrie du réseau seul, gaines grossies 1,5 fois.` + (nb <= 90 ? " Les numéros renvoient aux tableaux des tronçons." : " Les numéros des tronçons figurent sur les planches A3 jointes."));
+    }
 
     n.titre1("Résultats", true);
     n.titre2("Ventilateurs");
@@ -716,7 +959,7 @@
       (auto => reseau.noeuds.filter(x => x.type === "groupe" && r.noeuds[x.id]).map(x => { const b = r.noeuds[x.id], a = auto.has(x.id); return [x.nom || x.id, A.RESEAUX[b.reseau].court, fmt(b.q, 0), a ? "-" : fmt(b.perte, 0), fmt(b.p, 0), a ? "autoréglable" : b.exces > 0.5 ? fmt(b.exces, 0) : "-"]; }))(bouchesVmc()),
       { droite: [2, 3, 4, 5], legende: "Excédent de pression de chaque bouche par rapport au circuit le plus défavorisé de son réseau, à reprendre par un registre ou le réglage de la bouche." });
     n.titre2("Métré des gaines");
-    n.tableau(["Section", "Réseaux", "Longueur (m)", "Surface (m²)"], r.metre.map(m => [m.section, m.reseaux.join(", "), fmt(m.L, 1), fmt(m.surface, 1)]), { droite: [2, 3], legende: "Longueurs développées saisies, raccords non comptés." });
+    n.tableau(["Section", "Réseaux", "Longueur (m)", "Surface (m²)"], r.metre.map(m => [m.section, m.reseaux.join(", "), fmt(m.L, 1), fmt(m.surface, 1)]), { droite: [2, 3], legende: "Longueurs mesurées sur le tracé ou saisies, raccords non comptés." });
     const al = [...r.erreurs, ...r.alertes.filter(x => x.niveau !== "info").map(x => x.texte)];
     if (al.length) n.encadre(al.join(" "), "Points d'attention", "info");
 
@@ -735,6 +978,7 @@
     const L = [];
     L.push(`Gaines de ventilation${a.projet ? " : " + a.projet : ""}${a.lieu ? " (" + a.lieu + ")" : ""}`);
     L.push(`${p.usage === "habitation" ? "Habitation" : "Tertiaire"} ; pertes de charge selon le NF DTU 68.3 P1-1-1, annexe A ; critère : ${p.critere === "abaque" ? "débit admis par section " + A.NOM_AMBIANCE[p.ambiance] : p.critere === "perte" ? fmt(p.perteCible, 2) + " Pa/m" : "vitesses maximales"}.`);
+    if (r.piquages.appliques + r.piquages.confluence + r.piquages.rectangulaire) L.push(`Piquages : ${textePiquages()}.`);
     L.push("");
     for (const s of Object.values(r.systemes)) for (const [cote, x] of Object.entries(s.cotes)) L.push(`${s.nom}, côté ${cote} : ${fmt(x.q, 0)} m³/h sous ${fmt(x.pTotale, 0)} Pa (réseaux ${fmt(x.pReseau, 0)} Pa, composants ${fmt(x.pComposants, 0)} Pa)${x.puissance != null ? ", " + fmt(x.puissance / 1000, 2) + " kW, " + (x.classeSfp || "") : ""}.`);
     for (const s of Object.values(r.systemes)) if (s.vmc) L.push(`${s.nom}, VMC collective : ${lignesVmc(s.vmc).texte}`);
@@ -746,13 +990,18 @@
     return L.join("\n");
   }
   const APROPOS = {
-    versions: [{ v: "v1", date: "2026-11-29", titre: "Première version",
-      texte: "Réseaux d'air saisis sur un synoptique par niveaux (CTA, caissons, bouches, prises d'air neuf et rejets) ; sections proposées ou imposées en circulaire, rectangulaire, oblong et flexible ; pertes de charge selon l'annexe A du NF DTU 68.3 P1-1-1 ; circuit le plus défavorisé, pression, puissance et classe SFP de chaque ventilateur ; fuites par classe d'étanchéité ; métré ; note de calcul à la charte B27 ; pilotage par une IA." },
+    versions: [{ v: "v4", date: "2026-12-14", titre: "Tracé sur plan et synoptique 3D",
+        texte: "Le synoptique est remplacé par le tracé sur fond de plan (PDF ou image), niveau par niveau : gaines à leur largeur, colonnes, bouches avec antenne tirée seule ; longueurs, coudes et passage direct des tés lus sur le tracé. Règle de sections circulaire puis rectangulaire plate. Vue 3D du réseau seul et planches A3 aux tronçons numérotés." },
+      { v: "v3", date: "2026-12-13", titre: "Piquages à 45°",
+        texte: "Piquages à 90° ou à 45°, au choix pour le projet et tronçon par tronçon : en divergence (soufflage, rejet), formule du § A.3.2.4 en conduit circulaire et colonne 45° du tableau A.11 en rectangulaire ; en confluence (reprise, extraction, air neuf), les pertes à 90° sont conservées." },
       { v: "v2", date: "2026-11-30", titre: "VMC collective",
-        texte: "Caisson de VMC collective autoréglable (NF DTU 68.3 P1-1-2) : foisonnement colonne par colonne, fuites forfaitaires au droit des bouches, sections du tableau 1, colonnes foisonnées à diamètre constant sur leurs trois niveaux les plus défavorisés, plage de dépression de l'extracteur aux débits maximal et minimal avec le tirage thermique, contrôle d'une dépression choisie ; exemple de VMC." }],
+        texte: "Caisson de VMC collective autoréglable (NF DTU 68.3 P1-1-2) : foisonnement colonne par colonne, fuites forfaitaires au droit des bouches, sections du tableau 1, colonnes foisonnées à diamètre constant sur leurs trois niveaux les plus défavorisés, plage de dépression de l'extracteur aux débits maximal et minimal avec le tirage thermique, contrôle d'une dépression choisie ; exemple de VMC." },
+      { v: "v1", date: "2026-11-29", titre: "Première version",
+      texte: "Réseaux d'air saisis sur un synoptique par niveaux (CTA, caissons, bouches, prises d'air neuf et rejets) ; sections proposées ou imposées en circulaire, rectangulaire, oblong et flexible ; pertes de charge selon l'annexe A du NF DTU 68.3 P1-1-1 ; circuit le plus défavorisé, pression, puissance et classe SFP de chaque ventilateur ; fuites par classe d'étanchéité ; métré ; note de calcul à la charte B27 ; pilotage par une IA." }],
     outil: [["Domaine", "réseaux de ventilation mécanique ; NF DTU 68.3 P1-1-1 pour l'habitation, sa méthode reprise ailleurs ; VMC collective autoréglable selon le NF DTU 68.3 P1-1-2"], ["Contrôle du moteur", "node tests/test_aeraulique.js ; node tests/test_vmc.js"]],
     methode: `<p><b>Pertes linéaires.</b> En logement, relation du NF DTU 68.3 P1-1-1 § A.2.1 (k = 3·10⁶ pour les conduits lisses, 5·10⁶ en béton, 9·10⁶ en flexible). Ailleurs, Colebrook-White avec une rugosité équivalente de ${fmt(A.CALAGE.eps * 1000, 3)} mm, calée sur cette relation : aucun texte ne donne la rugosité d'une gaine. Diamètre hydraulique pour les sections non circulaires (§ A.2.2).</p>
       <p><b>Pertes singulières.</b> Coefficients ζ de l'annexe A : coudes, tés en divergence (soufflage, rejet) ou en confluence (reprise, extraction, air neuf), élargissements et rétrécissements, passages du rectangulaire au circulaire ; conduits flexibles par la formule majorante du § A.3.5.1.</p>
+      <p><b>Piquages à 45°.</b> Ils ne changent que la branche piquée d'une divergence : ζ = A' (1 + (v1/v)² - 2 (v1/v) cos α) du § A.3.2.4 en conduit circulaire (appliqué aussi à diamètres égaux, cas que le texte n'écrit qu'à 90°), colonne 45° du tableau A.11 en rectangulaire. Le piquage circulaire sur conduit rectangulaire (§ A.3.4.3) n'est donné que droit. En confluence, les formules à 45° du § A.3.2.3 telles qu'imprimées sont douteuses : les pertes à 90° sont conservées et signalées.</p>
       <p><b>Sections.</b> Diamètres de la NF EN 1506, côtés de la NF EN 1505 (rapport 4 au plus), oblongs et débits admis par section de l'ancien standard (NR 30, NR 40, industriel). Hauteur disponible : la section ne la dépasse pas.</p>
       <p><b>VMC collective.</b> NF DTU 68.3 P1-1-2 : débit foisonné de chaque bouche temporisée selon le nombre de bouches temporisées de sa colonne (NF DTU 68.3 P1-1-1 § 5.1.8), fuites de 12 % (5 % avec des accessoires à joints) au droit de chaque bouche, sections du tableau 1 (1 Pa/m). La dépression de l'extracteur est encadrée aux débits maximal et minimal par les inégalités du § B.3.4, pour les bouches la plus défavorisée et la plus favorisée de chaque modèle, tirage thermique compris (§ 5.1.9.2).</p>
       <p><b>Ventilateur.</b> Pression totale = circuits les plus défavorisés de chaque côté + composants internes (tableau 11 du FD CEN/TR 16798-4 par défaut). Puissance absorbée et classe SFP selon la NF EN 16798-3 (§ 9.5, tableau 16).</p>`,
@@ -777,18 +1026,21 @@
     hauteur: { titre: "Hauteur disponible", texte: "<p>Hauteur que la gaine ne doit pas dépasser (plénum de faux plafond), en mm. Vide : sans limite. Sur un tronçon, elle remplace celle du projet.</p>" },
     materiau: { titre: "Conduits", texte: "<p>Coefficient k de la relation des pertes linéaires du NF DTU 68.3 P1-1-1 § A.2.1 : conduits en tôle spiralée, agrafée et autres conduits lisses, ou béton. Les conduits flexibles se choisissent comme forme, tronçon par tronçon.</p>" },
     rayon: { titre: "Coudes", texte: "<p>Géométrie des coudes comptés sur les tronçons, qui fixe leur coefficient ζ dans les tableaux de l'annexe A du NF DTU 68.3 P1-1-1.</p>" },
+    piquage: { titre: "Piquages", texte: "<p>Angle du piquage à l'origine d'un tronçon qui quitte la ligne droite : 90° (piquage droit) ou 45°. Le réglage du projet vaut pour tous ; un tronçon peut porter le sien.</p><p>Le 45° réduit la perte de la branche piquée au soufflage et au rejet (NF DTU 68.3 P1-1-1, § A.3.2.4 et tableau A.11). En reprise, extraction et air neuf, les pertes à 90° sont conservées : les formules à 45° du § A.3.2.3 sont douteuses. Un piquage circulaire sur conduit rectangulaire n'est donné que droit.</p><p>Des piquages à 45° retenus au calcul sont à prescrire au CCTP et à reporter sur les plans.</p>" },
     etancheite: { titre: "Classe d'étanchéité", texte: "<p>Classe visée pour les réseaux. Le débit de fuite de chaque tronçon (facteur de fuite de la classe, sous la pression du tronçon, multiplié par sa surface) s'ajoute aux débits. Sans classe, les fuites ne sont pas comptées.</p>" },
     niveau: { titre: "Pertes des composants", texte: "<p>Niveau des pertes de charge par défaut des bouches, prises d'air, rejets et composants (FD CEN/TR 16798-4, tableau 11 : faibles, normales, importantes). La valeur du fabricant, quand on l'a, se saisit sur l'élément.</p>" },
     rendement: { titre: "Rendement global", texte: "<p>Rendement du ventilateur et de son moteur, pour la puissance absorbée P = qv Δp / η. Hypothèse à remplacer par la valeur du fabricant.</p>" },
+    longueurTrace: { titre: "Longueur", texte: "<p>Lue sur le tracé : parties horizontales et dénivelées. Une valeur saisie la remplace (tronçon non tracé à l'échelle, réseau saisi sans plan).</p>" },
+    mixte: { titre: "Circulaire puis plate", texte: "<p>Circulaire jusqu'au diamètre seuil ; au-delà, rectangulaire la plus plate dans la hauteur indiquée (rapport des côtés de 4 au plus). Les colonnes restent circulaires. Quand aucune section ne tient dans la hauteur, la suivante est prise et signalée.</p>" },
     reseau: { titre: "Réseau", texte: "<p>Chaque départ du ventilateur est un réseau : soufflage et rejet (l'air s'éloigne du ventilateur, divergences aux tés), reprise, extraction et air neuf (l'air y revient, confluences). Les tronçons en aval prennent le réseau de leur départ.</p>" },
-    coudes: { titre: "Coudes", texte: "<p>Coudes du tronçon, comptés sur les plans : le synoptique est un schéma, ses angles ne sont pas des coudes réels. Leur ζ suit la géométrie choisie dans les hypothèses.</p>" },
+    coudes: { titre: "Coudes", texte: "<p>Lus sur le tracé (45 ou 90°), coude au pied et en tête de colonne compris. Une valeur saisie remplace le tracé. Leur ζ suit la géométrie choisie dans les hypothèses.</p>" },
     debit: { titre: "Débit de la bouche", texte: "<p>Débit soufflé ou repris par la bouche, en m³/h. Le bouton Aide le calcule selon le local (arrêté du 24 mars 1982 en logement, règlement sanitaire départemental ou Code du travail ailleurs).</p>" },
     debitAN: { titre: "Débit", texte: "<p>Vide : la prise d'air neuf prend le débit de soufflage du ventilateur, le rejet son débit de reprise ou d'extraction (fuites comprises). Une valeur saisie le remplace.</p>" },
     nombre: { titre: "Nombre", texte: "<p>Bouches identiques desservies depuis ce point : le débit est multiplié par ce nombre.</p>" },
     perteBouche: { titre: "Perte de la bouche", texte: "<p>Perte de charge de la bouche à son débit, donnée par son fabricant. Vide : valeur du tableau 11 du FD CEN/TR 16798-4 au niveau choisi dans les hypothèses.</p>" },
     rejet: { titre: "Rejet vertical", texte: "<p>NF DTU 68.3 P1-1-1 § 5.1.11 : quand le rejet ne peut pas souffler vers le haut (ni être orienté favorablement), 20 Pa s'ajoutent au calcul.</p>" },
     logement: { titre: "Entrée de logement", texte: "<p>Tout ce que dessert ce nœud est la partie individuelle du réseau : 4 m/s au plus (NF DTU 68.3 P1-1-1 § 5.2). Sans entrée de logement, un tronçon qui ne dessert qu'une bouche est compté comme partie individuelle.</p>" },
-    hauteurNoeud: { titre: "Hauteur", texte: "<p>Hauteur du point au-dessus du plancher de son niveau, en mètres.</p>" },
+    hauteurNoeud: { titre: "Hauteur", texte: "<p>Hauteur de l'axe de la gaine au-dessus du plancher de son niveau, en mètres. Elle compte dans les longueurs des colonnes et dans la vue 3D.</p>" },
     fuitesVmc: { titre: "Fuites du réseau de VMC", texte: "<p>NF DTU 68.3 P1-1-2 § 5.1.5.1 : les fuites se comptent au droit de chaque bouche, 12 % de son débit foisonné en réseau neuf, 5 % quand tout le réseau est en accessoires à joints de classe C au moins, mis en oeuvre selon l'annexe C du NF DTU 68.3 P1-1-1. Avec une démarche qualité sur l'étanchéité, saisir le taux qui en découle.</p>" },
     zoneVmc: { titre: "Tirage thermique", texte: "<p>NF DTU 68.3 P1-1-2 § 5.1.9.2 : 1 Pa par mètre de dénivellation en zone H1, 0,85 en H2, 0,75 en H3, entre le rejet et la bouche la plus défavorisée. Il aide l'extracteur et réduit la dépression admise ; recommandé surtout dans les immeubles hauts.</p>" },
     plageVmc: { titre: "Plage des bouches", texte: "<p>Pressions entre lesquelles la bouche autoréglable tient son débit, données par son fabricant (annexe E). À défaut, 50 à 160 Pa, valeurs de l'exemple du § B.3.6. Une bouche d'un autre modèle porte la sienne : chaque modèle forme son couple de bouches la plus défavorisée et la plus favorisée (§ B.3.3).</p>" },
@@ -803,15 +1055,20 @@
   CHARTE.initTheme();
   CHARTE.initAide(AIDES_PAGE);
   CHARTE.initModales({ apropos: APROPOS, synthese });
-  reseau.parametres = Object.assign(JSON.parse(JSON.stringify(A.PARAMETRES_DEFAUT)), reseau.parametres || {});
   initAffaire();
+  { const s = reseau.noeuds.find(n => n.type === "source"); if (s) { trc.sel = { type: "noeud", id: s.id }; trc.niveau = s.etage || 0; } }
+  let cadre = false;
   parametres();
-  syn.normaliser();
-  if (!syn.sel) { const s = reseau.noeuds.find(n => n.type === "source"); if (s) syn.sel = { type: "noeud", id: s.id }; }
+  boutonsAnnuler();
+  trc.choisirOutil("selection");
   recalculer(false);
   panneau();
-  let cadre = false;
-  CHARTE.initOnglets("calculette_gv_onglet", id => { if (id === "reseau" && !cadre) { cadre = true; requestAnimationFrame(() => syn.cadrer()); } });
+  ongletsNiveaux();
+  CHARTE.initOnglets("calculette_gv_onglet", id => {
+    if (id === "reseau") requestAnimationFrame(() => { if (!cadre) { cadre = true; trc.cadrer(); } else trc.dessiner(); apercu3D(); });
+    if (id === "vue3d") requestAnimationFrame(vue3D);
+  });
+  F.charger(P().etages.map(e => e.fond && e.fond.id)).then(() => trc.dessiner());
 
   /* ---------------- pilotage par une IA : window.B27 et outils WebMCP (src/api_ia.js) */
   function affaireIA(champs) {
@@ -821,9 +1078,9 @@
     memoriser(); initAffaire();
   }
   IA.brancherPage({
-    cle: CLE, versionTrace: Synoptique.VERSION_TRACE,
+    cle: CLE, versionTrace: null,
     reseau: () => reseau, resultat: () => resultat,
-    installer: (r, disposer) => { reseau = r; const k = disposer ? syn.disposer() : 0; remplacer(r); return k; },
+    installer: r => { remplacer(r); return 0; },
     pret: () => !!(resultat && reseau.troncons.length),
     affaire: affaireIA,
     note: () => note()

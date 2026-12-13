@@ -129,6 +129,83 @@ test("tés rectangulaires : tableaux A.9, A.10, A.11, A.16, A.17", () => {
   assert.strictEqual(cd.zeta, 0.1, "A.9 : qv2/qv3 = 0,5 ; A2/A1 = 1");
 });
 
+test("piquages à 45° : divergence circulaire (§ A.3.2.4) et dérivation rectangulaire (tableau A.11)", () => {
+  const te = o => S.te(Object.assign({ sens: "aller", branche: "derivation", sCommun: c(400), qCommun: 2000, sBranche: c(250), qBranche: 500 }, o));
+  const vit = (q, d) => q / 3600 / (Math.PI * d * d / 4e6), cos45 = Math.SQRT2 / 2;
+  // branche latérale : ζ = A' (1 + x² - 2 x cos α), x = v1/v ; A' = 1 jusqu'à x = 0,8, 0,9 au-delà ; vitesse de la branche
+  const x = vit(500, 250) / vit(2000, 400), z = te({ angle: 45 });
+  assert.ok(x <= 0.8);
+  proche(z.zeta, 1 + x * x - 2 * x * cos45, 1e-12);
+  assert.strictEqual(z.vRef, "branche");
+  assert.strictEqual(z.piquage45, true);
+  assert.ok(/45°/.test(z.nom) && /45°/.test(z.source));
+  assert.ok(z.zeta < te({ angle: 90 }).zeta, "moins qu'à 90°");
+  const x2 = vit(1500, 250) / vit(2000, 400);
+  assert.ok(x2 > 0.8);
+  proche(te({ angle: 45, qBranche: 1500 }).zeta, 0.9 * (1 + x2 * x2 - 2 * x2 * cos45), 1e-12);
+  // diamètres égaux : même formule (lecture retenue)
+  const x3 = vit(500, 400) / vit(2000, 400);
+  proche(te({ angle: 45, sBranche: c(400) }).zeta, 1 + x3 * x3 - 2 * x3 * cos45, 1e-12);
+  // branche rectiligne : indépendante de l'angle
+  assert.strictEqual(te({ angle: 45, branche: "direct" }).zeta, te({ angle: 90, branche: "direct" }).zeta);
+  assert.strictEqual(te({ angle: 45, branche: "direct" }).piquage45, undefined);
+  // sans angle : 90°
+  assert.deepStrictEqual(te({}), te({ angle: 90 }));
+  // rectangulaire : V2/V1 = 0,6, entre 0,5 et 1, colonne 45° : max(2,0 ; 0,43)
+  const d = te({ angle: 45, sCommun: r(600, 300), qCommun: 3000, sBranche: r(300, 200), qBranche: 600 });
+  assert.strictEqual(d.zeta, 2.0);
+  assert.strictEqual(d.piquage45, true);
+});
+
+test("piquages à 45° : pertes à 90° conservées en confluence et au piquage sur conduit rectangulaire", () => {
+  const cas = [
+    { sens: "retour", branche: "derivation", sCommun: c(400), qCommun: 2000, sBranche: c(250), qBranche: 500 },
+    { sens: "retour", branche: "derivation", sCommun: r(600, 300), qCommun: 3000, sBranche: r(400, 200), qBranche: 1500 },
+    { sens: "aller", branche: "derivation", sCommun: r(600, 300), qCommun: 3000, sBranche: c(200), qBranche: 300 }
+  ];
+  for (const o of cas) {
+    const a = S.te(Object.assign({ angle: 90 }, o)), b = S.te(Object.assign({ angle: 45 }, o));
+    assert.strictEqual(b.zeta, a.zeta, b.nom);
+    assert.strictEqual(b.piquage45, undefined);
+    assert.strictEqual(a.garde90, undefined);
+    assert.strictEqual(b.garde90, o.sens === "retour" ? "confluence" : "rectangulaire");
+  }
+  assert.strictEqual(S.te(Object.assign({ angle: 45 }, cas[0], { branche: "direct" })).garde90, undefined);
+});
+
+test("piquages à 45° dans un réseau : réglage du projet, tronçon par tronçon, et rien de changé à 90°", () => {
+  const calc = f => { const e = IA.exemple(); if (f) f(e); return A.calculer(IA.completer(e).reseau); };
+  const tes = x => Object.values(x.troncons).flatMap(o => o.singulieres.filter(z => /^Té/.test(z.nom)).map(z => ({ id: o.id, reseau: o.reseau, nom: z.nom, dp: z.dp })));
+  const base = calc(), a90 = calc(e => { e.parametres.piquage = 90; }), a45 = calc(e => { e.parametres.piquage = 45; });
+  for (const id in base.troncons) assert.strictEqual(a90.troncons[id].dp, base.troncons[id].dp, id);
+  assert.deepStrictEqual(a90.hypotheses, base.hypotheses);
+  assert.ok(base.hypotheses.some(h => h.startsWith("Tés : piquages à 90° ;")));
+  assert.deepStrictEqual(base.piquages, { appliques: 0, confluence: 0, rectangulaire: 0 });
+
+  const deriv = tes(base).filter(t => /dérivation|piquage/.test(t.nom));
+  const aller = deriv.filter(t => t.reseau === "soufflage" || t.reseau === "rejet");
+  assert.ok(aller.length && deriv.length > aller.length, "l'exemple a des piquages des deux sens");
+  assert.strictEqual(a45.piquages.appliques, aller.length);
+  assert.strictEqual(a45.piquages.confluence, deriv.length - aller.length);
+  for (const id in base.troncons) {
+    if (aller.some(t => t.id === id)) assert.ok(a45.troncons[id].dp < base.troncons[id].dp, id);
+    else assert.strictEqual(a45.troncons[id].dp, base.troncons[id].dp, id);
+  }
+  assert.ok(a45.hypotheses.some(h => /^Piquages à 45°/.test(h)) && a45.hypotheses.some(h => /^Confluences .* 90°/.test(h)));
+  assert.strictEqual(a45.alertes.filter(x => /pertes à 90° conservées/.test(x.texte)).length, 1, "une seule alerte pour le réglage du projet");
+
+  // un tronçon à 45° dans un projet à 90°, puis l'inverse
+  const un = aller[0].id, seul = calc(e => { e.troncons.find(t => t.id === un).piquage = 45; });
+  for (const id in base.troncons) assert.strictEqual(seul.troncons[id].dp, (id === un ? a45 : base).troncons[id].dp, id);
+  const sauf = calc(e => { e.parametres.piquage = 45; e.troncons.find(t => t.id === un).piquage = 90; });
+  for (const id in base.troncons) assert.strictEqual(sauf.troncons[id].dp, (id === un ? base : a45).troncons[id].dp, id);
+  // demandé sur un tronçon en confluence : signalé sur ce tronçon
+  const ret = deriv.find(t => t.reseau === "reprise").id;
+  const g = calc(e => { e.troncons.find(t => t.id === ret).piquage = 45; });
+  assert.ok(g.alertes.some(x => x.cible === ret && /confluence à 45°/.test(x.texte)));
+  assert.strictEqual(g.troncons[ret].dp, base.troncons[ret].dp);
+});
+
 test("changements de section : § A.3.2.1, A.3.3.1, A.3.4", () => {
   const e = S.changement({ sAmont: c(315), sAval: c(400) });
   proche(e.zeta, 1.12 * Math.pow(1 - Math.pow(315 / 400, 2), 2), 1e-12);

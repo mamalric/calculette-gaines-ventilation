@@ -1,0 +1,560 @@
+{
+ "format": "carte-projet 1",
+ "titre": "Tracé des gaines sur plan : le parcours de l'utilisateur",
+ "sous_titre": [
+  "Version 1, validée le 2026-12-13",
+  "Dans la Calculette Gaines de ventilation. Premier essai : tous les niveaux d'emblée."
+ ],
+ "titre_pos": [
+  40,
+  25
+ ],
+ "legende": {
+  "x": 1080,
+  "y": 20,
+  "l": 700,
+  "h": 100
+ },
+ "zones": [
+  {
+   "id": "z1",
+   "titre": "Préparer",
+   "x": 40,
+   "y": 140,
+   "l": 1740,
+   "h": 180
+  },
+  {
+   "id": "z2",
+   "titre": "Tracer sur le plan",
+   "x": 40,
+   "y": 360,
+   "l": 1740,
+   "h": 290
+  },
+  {
+   "id": "z3",
+   "titre": "Calculer",
+   "x": 40,
+   "y": 700,
+   "l": 1740,
+   "h": 170
+  },
+  {
+   "id": "z4",
+   "titre": "Rendre",
+   "x": 40,
+   "y": 920,
+   "l": 1740,
+   "h": 300
+  },
+  {
+   "id": "zp",
+   "titre": "Mis de côté pour l'instant",
+   "x": 40,
+   "y": 1260,
+   "l": 880,
+   "h": 170
+  },
+  {
+   "id": "zq",
+   "titre": "Décisions du 2026-12-13",
+   "x": 960,
+   "y": 1260,
+   "l": 820,
+   "h": 170
+  }
+ ],
+ "tuiles": [
+  {
+   "id": "projet",
+   "x": 70,
+   "y": 190,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Projet et hypothèses",
+   "texte": [
+    "NR 30, NR 40 ou industriel ; piquages 90° ou 45°"
+   ],
+   "note": ""
+  },
+  {
+   "id": "niveaux",
+   "x": 410,
+   "y": 190,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Niveaux et altitudes",
+   "texte": [
+    "du rez-de-chaussée à la toiture"
+   ],
+   "note": ""
+  },
+  {
+   "id": "fonds",
+   "x": 750,
+   "y": 190,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Fond de plan par niveau",
+   "texte": [
+    "calé sur deux points, niveaux superposés par un point commun"
+   ],
+   "note": ""
+  },
+  {
+   "id": "plans",
+   "x": 1090,
+   "y": 190,
+   "l": 270,
+   "h": 90,
+   "etat": "hors_app",
+   "titre": "Plans reçus",
+   "texte": [
+    "PDF ou image ; un DWG est d'abord sorti en PDF"
+   ],
+   "note": ""
+  },
+  {
+   "id": "cta",
+   "x": 70,
+   "y": 410,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "CTA et caissons",
+   "texte": [
+    "posés sur le plan, un départ par réseau"
+   ],
+   "note": ""
+  },
+  {
+   "id": "trace",
+   "x": 410,
+   "y": 410,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Tracer à la main",
+   "texte": [
+    "clic à clic à 0, 45 ou 90° ; piquage sur une gaine"
+   ],
+   "note": ""
+  },
+  {
+   "id": "monter",
+   "x": 750,
+   "y": 410,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Monter, descendre",
+   "texte": [
+    "colonne vers un autre niveau, flèche de traversée"
+   ],
+   "note": ""
+  },
+  {
+   "id": "bouches",
+   "x": 1090,
+   "y": 410,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Bouches à la volée",
+   "texte": [
+    "un clic, même symbole ; antenne tirée seule"
+   ],
+   "note": ""
+  },
+  {
+   "id": "reprendre",
+   "x": 1430,
+   "y": 410,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Reprendre le tracé",
+   "texte": [
+    "déplacer, couper, supprimer, annuler"
+   ],
+   "note": ""
+  },
+  {
+   "id": "largeur",
+   "x": 410,
+   "y": 540,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Gaines à leur largeur",
+   "texte": [
+    "en plan : brides en rectangulaire, axe en circulaire"
+   ],
+   "note": ""
+  },
+  {
+   "id": "apercu",
+   "x": 750,
+   "y": 540,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Aperçu 3D",
+   "texte": [
+    "à côté du plan, pendant le tracé"
+   ],
+   "note": ""
+  },
+  {
+   "id": "debits",
+   "x": 70,
+   "y": 750,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Débits et longueurs",
+   "texte": [
+    "débits cumulés ; longueurs et coudes lus sur le tracé"
+   ],
+   "note": ""
+  },
+  {
+   "id": "sections",
+   "x": 410,
+   "y": 750,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Sections automatiques",
+   "texte": [
+    "circulaire jusqu'au Ø200, puis plat de 200 au plus"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pertes",
+   "x": 750,
+   "y": 750,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Pertes et ventilateur",
+   "texte": [
+    "moteur actuel, NF DTU 68.3 P1-1-1 annexe A"
+   ],
+   "note": ""
+  },
+  {
+   "id": "alertes",
+   "x": 1090,
+   "y": 750,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Alertes sur le plan",
+   "texte": [
+    "au droit du tronçon en cause"
+   ],
+   "note": ""
+  },
+  {
+   "id": "vue3d",
+   "x": 410,
+   "y": 970,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Synoptique 3D imprimable",
+   "texte": [
+    "réseau seul ; soufflage et extraction séparés ; tronçons numérotés"
+   ],
+   "note": ""
+  },
+  {
+   "id": "tableau",
+   "x": 750,
+   "y": 970,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Tableau des tronçons",
+   "texte": [
+    "numéro, section, débit, vitesse, longueur"
+   ],
+   "note": ""
+  },
+  {
+   "id": "note",
+   "x": 1090,
+   "y": 970,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Note de calcul",
+   "texte": [
+    "celle de la calculette, avec le synoptique 3D"
+   ],
+   "note": ""
+  },
+  {
+   "id": "fichier",
+   "x": 410,
+   "y": 1100,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Enregistrer, rouvrir",
+   "texte": [
+    "projet avec ses fonds ; rien ne quitte le poste"
+   ],
+   "note": ""
+  },
+  {
+   "id": "ia",
+   "x": 750,
+   "y": 1100,
+   "l": 270,
+   "h": 90,
+   "etat": "fait",
+   "titre": "Pilotage par une IA",
+   "texte": [
+    "réseau en mètres, niveau par niveau"
+   ],
+   "note": ""
+  },
+  {
+   "id": "ancien",
+   "x": 1430,
+   "y": 1100,
+   "l": 270,
+   "h": 90,
+   "etat": "de_cote",
+   "titre": "Synoptique actuel",
+   "texte": [
+    "remplacé par le tracé ; reste le placement des réseaux sans plan"
+   ],
+   "note": ""
+  },
+  {
+   "id": "dwg",
+   "x": 70,
+   "y": 1310,
+   "l": 270,
+   "h": 90,
+   "etat": "de_cote",
+   "titre": "DWG en entrée et en sortie",
+   "texte": [
+    "lecture directe des calques, export du tracé"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pieces",
+   "x": 350,
+   "y": 1310,
+   "l": 270,
+   "h": 90,
+   "etat": "de_cote",
+   "titre": "Pièces et poteaux",
+   "texte": [
+    "surfaces, débits par pièce, conflits"
+   ],
+   "note": ""
+  },
+  {
+   "id": "vmc",
+   "x": 630,
+   "y": 1310,
+   "l": 270,
+   "h": 90,
+   "etat": "de_cote",
+   "titre": "VMC collective sur plan",
+   "texte": [
+    "le moteur la calcule déjà ; pas au jalon 1"
+   ],
+   "note": ""
+  }
+ ],
+ "textes": [
+  {
+   "id": "q",
+   "x": 985,
+   "y": 1305,
+   "l": 770,
+   "h": 115,
+   "italique": false,
+   "lignes": [
+    "1. Le tracé sur plan remplace le synoptique de la calculette.",
+    "2. Circulaire jusqu'au Ø200, puis plat de 200 au plus.",
+    "3. Premier essai avec tous les niveaux ; fonds PDF et image.",
+    "4. Essai sur une affaire réelle au réseau complet."
+   ]
+  }
+ ],
+ "liens": [
+  {
+   "de": "projet",
+   "vers": "niveaux",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "niveaux",
+   "vers": "fonds",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "plans",
+   "vers": "fonds",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "fonds",
+   "vers": "cta",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     885,
+     340
+    ],
+    [
+     205,
+     340
+    ]
+   ]
+  },
+  {
+   "de": "cta",
+   "vers": "trace",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "trace",
+   "vers": "monter",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "monter",
+   "vers": "bouches",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "bouches",
+   "vers": "reprendre",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "trace",
+   "vers": "largeur",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "monter",
+   "vers": "apercu",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "bouches",
+   "vers": "debits",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     1225,
+     670
+    ],
+    [
+     205,
+     670
+    ]
+   ]
+  },
+  {
+   "de": "debits",
+   "vers": "sections",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "sections",
+   "vers": "pertes",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "pertes",
+   "vers": "alertes",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "alertes",
+   "vers": "vue3d",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     1225,
+     900
+    ],
+    [
+     545,
+     900
+    ]
+   ]
+  },
+  {
+   "de": "vue3d",
+   "vers": "tableau",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "tableau",
+   "vers": "note",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "vue3d",
+   "vers": "fichier",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "fichier",
+   "vers": "ia",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  }
+ ]
+}

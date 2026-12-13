@@ -166,5 +166,23 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
       await assert.rejects(B27.appeler("eau_froide_cvc_calculer", {}), /inconnu ici/);
     } finally { delete global.document; delete global.localStorage; delete global.B27; }
   });
+  await test("piquages : 90° par défaut, 45° accepté, autre angle refusé, visible dans le résumé", () => {
+    const d = IA.completer(IA.exemple());
+    assert.strictEqual(d.reseau.parametres.piquage, 90);
+    assert.ok(d.ajouts.includes("parametres.piquage = 90 (défaut)"));
+    const e = IA.exemple(); e.parametres.piquage = 45;
+    const r = IA.calculer(e).resume;
+    assert.ok(r.troncons.some(t => t.singulieres.some(z => /dérivation à 45°/.test(z.nom))));
+    assert.ok(r.hypotheses.some(h => /^Piquages à 45°/.test(h)));
+    assert.ok(r.ventilateurs[0].p_totale_pa < 698 && Math.abs(r.ventilateurs[1].p_totale_pa - 481) < 0.5);
+    const f = IA.exemple(); f.parametres.piquage = 30; f.troncons[1].piquage = 60;
+    const c = IA.completer(f);
+    assert.ok(c.erreurs.some(x => /parametres\.piquage/.test(x) && /90, 45/.test(x)));
+    assert.ok(c.erreurs.some(x => /troncons\[T2\]\.piquage/.test(x)));
+    const s = IA.schema().properties;
+    assert.deepStrictEqual(s.parametres.properties.piquage.enum, [90, 45]);
+    assert.deepStrictEqual(s.troncons.items.properties.piquage.enum, [90, 45]);
+    assert.deepStrictEqual(IA.catalogue().piquages_degres, [90, 45]);
+  });
   console.log(`${n} tests passés`);
 })().catch(e => { console.error(e); process.exit(1); });

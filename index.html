@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dimensionnement des gaines de ventilation</title>
-<meta name="description" content="Réseaux d'air saisis sur un synoptique : sections proposées ou contrôlées, vitesses, pertes de charge (NF DTU 68.3 P1-1-1, annexe A), circuit le plus défavorisé, pression et puissance du ventilateur, fuites, métré et note de calcul.">
+<meta name="description" content="Réseaux d'air tracés sur plan, vus en 3D : sections proposées ou contrôlées, vitesses, pertes de charge (NF DTU 68.3 P1-1-1, annexe A), circuit le plus défavorisé, pression et puissance du ventilateur, fuites, métré et note de calcul.">
 
 <!-- Aperçu du lien (Teams, Outlook...) : image matricielle 1200 x 630, pictogramme au centre pour survivre au recadrage carré -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Outils B27">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Dimensionnement des gaines de ventilation">
-<meta property="og:description" content="Sections, vitesses et pertes de charge des réseaux d'air, pression du ventilateur et note de calcul, saisie sur synoptique.">
+<meta property="og:description" content="Sections, vitesses et pertes de charge des réseaux d'air, pression du ventilateur et note de calcul, tracé sur plan et synoptique 3D.">
 <meta property="og:url" content="https://mamalric.github.io/calculette-gaines-ventilation/">
 <meta property="og:image" content="https://mamalric.github.io/calculette-gaines-ventilation/apercu.jpg?v=1">
 <meta property="og:image:type" content="image/jpeg">
@@ -28,7 +28,7 @@
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
 <link rel="describedby" type="application/json" href="b27-outil.json">
 <link rel="stylesheet" href="src/style.css?v=1">
-<link rel="stylesheet" href="src/gaines.css?v=1">
+<link rel="stylesheet" href="src/gaines.css?v=2">
 <script>try{var t=localStorage.getItem('calculette_gv_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -51,7 +51,8 @@
   </div>
   <nav class="onglets noprint" role="tablist" aria-label="Parties du calcul">
     <button type="button" role="tab" id="tab-projet" data-onglet="projet" aria-controls="onglet-projet" data-ico="dossier">Projet et hypothèses</button>
-    <button type="button" role="tab" id="tab-reseau" data-onglet="reseau" aria-controls="onglet-reseau" data-ico="reseau">Synoptique</button>
+    <button type="button" role="tab" id="tab-reseau" data-onglet="reseau" aria-controls="onglet-reseau" data-ico="reseau">Tracé</button>
+    <button type="button" role="tab" id="tab-vue3d" data-onglet="vue3d" aria-controls="onglet-vue3d" data-ico="couches">Vue 3D</button>
     <button type="button" role="tab" id="tab-resultats" data-onglet="resultats" aria-controls="onglet-resultats" data-ico="tableau">Résultats</button>
     <span class="espace"></span>
     <div class="resume" id="resume" aria-live="polite"></div>
@@ -91,6 +92,30 @@
   <div class="modale-corps" id="debitCorps"></div>
 </dialog>
 
+<dialog id="dlgCalage" class="modale noprint" aria-labelledby="dlgCalageTitre">
+  <div class="modale-tete">
+    <h2 id="dlgCalageTitre" data-ico="regle" data-ico-taille="15">Caler l'échelle du fond</h2>
+    <span class="espace"></span>
+    <button type="button" class="bouton-icone" id="btnCalageFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps">
+    <form id="formCalage">
+      <div class="fld"><label for="calageDistance">Longueur réelle entre les deux points cliqués</label><div class="ligne"><input id="calageDistance" type="text" inputmode="decimal" autocomplete="off"><span class="unite">m</span></div></div>
+      <p class="hint" id="calageActuel"></p>
+      <button type="submit" class="btn">Caler</button>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="dlgPages" class="modale noprint large" aria-labelledby="dlgPagesTitre">
+  <div class="modale-tete">
+    <h2 id="dlgPagesTitre" data-ico="couches" data-ico-taille="15">Page à utiliser comme fond</h2>
+    <span class="espace"></span>
+    <button type="button" class="bouton-icone" id="btnPagesFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps"><div class="liste-pages" id="listePages"></div></div>
+</dialog>
+
 <main class="wrap">
 
   <!-- ===================== Projet et hypothèses ===================== -->
@@ -105,7 +130,7 @@
           <h2 data-ico="imprimante">Cartouche de la note de calcul</h2>
           <div class="body">
             <div id="formNote"></div>
-            <p class="hint">La note s'ouvre dans un nouvel onglet, à la charte B27 : page de garde, suivi des révisions, sommaire, synoptique et résultats. Ctrl + P pour l'enregistrer en PDF.</p>
+            <p class="hint">La note s'ouvre dans un nouvel onglet, à la charte B27 : page de garde, suivi des révisions, sommaire, synoptique 3D et résultats. Les planches A3 s'impriment depuis l'onglet Vue 3D. Ctrl + P pour l'enregistrer en PDF.</p>
           </div>
         </div>
       </div>
@@ -127,13 +152,20 @@
             <hr class="sep">
             <div class="grid3">
               <div class="fld"><label for="pForme" data-aide="forme">Forme par défaut</label>
-                <select id="pForme"><option value="circulaire">Circulaire</option><option value="rectangulaire">Rectangulaire</option><option value="oblong">Oblong</option></select></div>
+                <select id="pForme"><option value="circulaire">Circulaire</option><option value="mixte">Circulaire puis plate</option><option value="rectangulaire">Rectangulaire</option><option value="oblong">Oblong</option></select></div>
               <div class="fld"><label for="pRectangle" data-aide="rectangle">Section choisie</label>
                 <select id="pRectangle"><option value="compacte">La plus compacte</option><option value="plate">La plus plate admise</option></select></div>
               <div class="fld"><label for="pHauteur" data-aide="hauteur">Hauteur disponible</label><div class="ligne"><input id="pHauteur" type="number" step="10" min="0" placeholder="sans limite"><span class="unite">mm</span></div></div>
               <div class="fld"><label for="pMateriau" data-aide="materiau">Conduits</label>
                 <select id="pMateriau"><option value="lisse">Tôle spiralée, agrafée ou lisse</option><option value="beton">Béton</option></select></div>
               <div class="fld"><label for="pRayon" data-aide="rayon">Coudes</label><select id="pRayon"></select></div>
+              <div class="fld"><label for="pPiquage" data-aide="piquage">Piquages</label>
+                <select id="pPiquage"><option value="90">À 90°</option><option value="45">À 45°</option></select></div>
+              <div class="pleine" id="fMixte" hidden><div class="grid2">
+                <div class="fld"><label for="pSeuil" data-aide="mixte">Circulaire jusqu'au diamètre</label><div class="ligne"><input id="pSeuil" type="number" step="5" min="80"><span class="unite">mm</span></div></div>
+                <div class="fld"><label for="pPlat" data-aide="mixte">Puis hauteur de gaine</label><div class="ligne"><input id="pPlat" type="number" step="50" min="100"><span class="unite">mm</span></div></div>
+                <div class="fld"><label for="pDmin" data-aide="mixte">Plus petit diamètre</label><div class="ligne"><input id="pDmin" type="number" step="5" min="0"><span class="unite">mm</span></div></div>
+              </div></div>
             </div>
           </div>
         </div>
@@ -146,41 +178,62 @@
                 <select id="pNiveau"><option value="faible">Faibles</option><option value="normale">Normales</option><option value="importante">Importantes</option></select></div>
               <div class="fld"><label for="pRendement" data-aide="rendement">Rendement global</label><div class="ligne"><input id="pRendement" type="number" step="0.05" min="0.05" max="1"><span class="unite">-</span></div></div>
             </div>
-            <p class="hint">Les pertes par défaut des bouches, prises d'air et rejets suivent le tableau 11 du FD CEN/TR 16798-4 ; une valeur du fabricant se saisit sur chaque bouche. Les composants de chaque ventilateur (filtres, batteries, récupérateur) se règlent en le sélectionnant sur le synoptique.</p>
+            <p class="hint">Les pertes par défaut des bouches, prises d'air et rejets suivent le tableau 11 du FD CEN/TR 16798-4 ; une valeur du fabricant se saisit sur chaque bouche. Les composants de chaque ventilateur (filtres, batteries, récupérateur) se règlent en le sélectionnant sur le plan.</p>
           </div>
         </div>
         <div class="panel">
           <h2 data-ico="couches">Niveaux<span class="droite"><button type="button" class="btn sec petit" id="bAjoutEtage" data-ico="plus">Niveau</button><button type="button" class="btn sec petit" id="bRetireEtage" data-ico="moins">Niveau</button></span></h2>
           <div class="body">
-            <table class="etages"><thead><tr><th>Niveau</th><th>Altitude (m)</th></tr></thead><tbody id="listeEtages"></tbody></table>
-            <p class="hint">Altitude du plancher. Un élément posé dans une bande du synoptique prend ce niveau ; un tronçon qui change de niveau est une colonne.</p>
+            <table class="etages"><thead><tr><th>Niveau</th><th>Altitude (m)</th><th>Axe des gaines (m)</th></tr></thead><tbody id="listeEtages"></tbody></table>
+            <p class="hint">Altitude du plancher et hauteur de l'axe des gaines au-dessus de ce plancher. Une toiture est un niveau comme un autre ; un tronçon qui change de niveau est une colonne.</p>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ===================== Synoptique ===================== -->
+  <!-- ===================== Tracé sur plan ===================== -->
   <section class="onglet" id="onglet-reseau" data-onglet="reseau" role="tabpanel" aria-labelledby="tab-reseau" hidden>
     <div class="grille synoptique">
       <div>
         <div class="panel">
-          <h2 data-ico="reseau">Synoptique du réseau<span class="droite"><button type="button" class="btn sec petit" id="bCadrer" data-ico="cadrer" title="Voir tout le réseau">Cadrer</button></span></h2>
+          <h2 data-ico="reseau">Tracé sur plan<span class="droite"><button type="button" class="btn sec petit" id="bCadrer" data-ico="cadrer" title="Voir tout le plan">Cadrer</button></span></h2>
           <div class="body">
             <div class="outils">
-              <div class="segments" role="group" aria-label="Outil">
-                <button type="button" data-outil="selection" aria-pressed="true" title="Sélectionner, déplacer un nœud avec ce qu'il alimente (touche Échap)">Sélection</button>
-                <button type="button" data-outil="tracer" title="Tracer des traits droits, horizontaux ou verticaux, de nœud en nœud">Tracer</button>
+              <div class="segments niveaux" id="ongletsNiveaux" role="tablist" aria-label="Niveau affiché"></div>
+              <button type="button" class="btn sec petit" id="bNiveauPlus" data-ico="plus" title="Ajouter un niveau au-dessus (altitudes dans Projet et hypothèses)">Niveau</button>
+              <span class="trait-outils"></span>
+              <button type="button" class="btn sec petit" id="bFond" data-ico="ouvrir" title="Importer le fond de plan de ce niveau, PDF ou image (on peut aussi le glisser sur le plan)">Fond de plan</button>
+              <button type="button" class="btn sec petit" id="bCaler" data-ico="regle" title="Deux clics sur une cote connue, puis sa longueur">Caler</button>
+              <button type="button" class="btn sec petit" id="bRepere" data-ico="point" title="Un clic sur un point commun à tous les niveaux, pour les superposer">Point commun</button>
+              <button type="button" class="btn sec petit" id="bRetirerFond" data-ico="corbeille" title="Retirer le fond de ce niveau">Retirer</button>
+              <label class="affichage">Fond <input type="range" id="opacite" min="0.1" max="1" step="0.05" aria-label="Opacité du fond de plan"></label>
+              <label class="coche"><input type="checkbox" id="dessous"> Niveau du dessous</label>
+              <input type="file" id="fichierFond" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*" hidden>
+            </div>
+            <div class="outils" id="outilsTrace">
+              <div class="segments" role="group" aria-label="Outil de tracé">
+                <button type="button" data-outil="selection" aria-pressed="true" title="Sélectionner et déplacer (S ou Échap)">Sélection</button>
+                <button type="button" data-outil="ventilateur" title="Poser une CTA ou un caisson">Ventilateur</button>
+                <button type="button" data-outil="gaine" title="Tracer une gaine du réseau actif (G)">Gaine</button>
+                <button type="button" data-outil="bouche" title="Poser une bouche, son antenne se tire seule (B)">Bouche</button>
               </div>
-              <button type="button" class="btn sec petit" data-action="inserer" data-ico="plus" title="Pose un nœud au milieu du tronçon sélectionné">Nœud sur le tronçon</button>
-              <button type="button" class="btn sec petit" data-action="seul" data-ico="plus" title="Transforme le nœud en bout de ligne sélectionné en bouche, prise d'air neuf ou rejet">En bouche</button>
-              <button type="button" class="btn sec petit" data-action="compteur" data-ico="plus" title="Ajoute un ventilateur : une autre CTA ou un autre caisson">Ventilateur</button>
-              <label class="affichage">Couleurs <select id="affichage" aria-label="Couleurs du synoptique">
+              <label class="affichage"><span class="pastille-leg" id="pastilleActif"></span>Réseau <select id="reseauActif" aria-label="Réseau actif"></select></label>
+              <label class="affichage">Débit par bouche <input type="number" id="debitBouche" step="5" min="0" value="30" aria-label="Débit des bouches posées, en mètres cubes par heure"> m³/h</label>
+              <button type="button" class="btn sec petit" id="bMonter" title="Colonne vers le niveau du dessus, puis on continue à tracer (Page haut)">Monter</button>
+              <button type="button" class="btn sec petit" id="bDescendre" title="Colonne vers le niveau du dessous (Page bas)">Descendre</button>
+              <button type="button" class="btn sec petit" id="bAnnuler" title="Ctrl+Z">Annuler</button>
+              <button type="button" class="btn sec petit" id="bRefaire" title="Ctrl+Y">Refaire</button>
+              <label class="affichage">Couleurs <select id="affichage" aria-label="Couleurs du tracé">
                 <option value="reseau">Réseau</option><option value="critique">Circuit défavorisé</option><option value="section">Section</option><option value="vitesse">Vitesse</option><option value="perte">Perte linéique</option>
               </select></label>
+              <label class="coche"><input type="checkbox" id="voirApercu" checked> Aperçu 3D</label>
               <span class="aide" id="aideMode"></span>
             </div>
-            <svg id="synoptique" aria-label="Synoptique du réseau d'air"></svg>
+            <div class="zone-plan">
+              <svg id="plan" data-outil="selection" aria-label="Plan du niveau et tracé des réseaux d'air"></svg>
+              <svg id="apercu3d" aria-label="Aperçu en volume du réseau"></svg>
+            </div>
             <div class="legende-syn" id="legendeSyn"></div>
           </div>
         </div>
@@ -190,6 +243,28 @@
           <h2 data-ico="curseur">Sélection</h2>
           <div class="body" id="panneau"></div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== Vue 3D ===================== -->
+  <section class="onglet" id="onglet-vue3d" data-onglet="vue3d" role="tabpanel" aria-labelledby="tab-vue3d" hidden>
+    <div class="panel">
+      <h2 data-ico="couches">Synoptique 3D du réseau<span class="droite"><button type="button" class="btn petit" id="bPlanches" data-ico="imprimante" title="Planches A3 et tableau des tronçons, dans un nouvel onglet">Planches A3</button></span></h2>
+      <div class="body">
+        <div class="outils">
+          <label class="affichage">Réseaux <select id="v3Reseaux"><option value="tous">Tous</option><option value="souffle">Soufflage et air neuf</option><option value="repris">Reprise, extraction et rejet</option></select></label>
+          <label class="affichage">Niveau <select id="v3Niveau"></select></label>
+          <label class="affichage">Angle de vue <select id="v3Angle"><option value="auto">Automatique</option><option value="30">30°</option><option value="60">60°</option><option value="120">120°</option><option value="150">150°</option><option value="210">210°</option><option value="240">240°</option><option value="300">300°</option><option value="330">330°</option></select></label>
+          <label class="affichage">Niveaux écartés <select id="v3Ecart"><option value="1">à l'échelle</option><option value="1.5" selected>1,5 fois</option><option value="2">2 fois</option><option value="3">3 fois</option></select></label>
+          <label class="affichage">Gaines <select id="v3Grossir"><option value="1">à l'échelle</option><option value="1.5" selected>grossies 1,5 fois</option><option value="2">grossies 2 fois</option></select></label>
+          <label class="coche"><input type="checkbox" id="v3Numeros" checked> Numéros</label>
+          <label class="coche"><input type="checkbox" id="v3Sections"> Sections</label>
+          <label class="coche"><input type="checkbox" id="v3Sols" checked> Planchers</label>
+        </div>
+        <svg id="vue3d" aria-label="Axonométrie du réseau d'air"></svg>
+        <p class="hint">Un clic sur une gaine ou son numéro l'ouvre sur le plan. Les planches A3 découpent le réseau par niveau et par zone, sans étiquette l'une sur l'autre.</p>
+        <p class="hint" id="v3Info"></p>
       </div>
     </div>
   </section>
@@ -212,7 +287,7 @@
       <div class="body" id="blocVmc"></div>
     </div>
     <div class="panel">
-      <h2 data-ico="jauge">Circuits les plus défavorisés<span class="droite"><button type="button" class="btn sec petit" id="bVoirCritique" data-ico="reseau">Voir sur le synoptique</button></span></h2>
+      <h2 data-ico="jauge">Circuits les plus défavorisés<span class="droite"><button type="button" class="btn sec petit" id="bVoirCritique" data-ico="reseau">Voir sur le plan</button></span></h2>
       <div class="body" id="bilan"></div>
     </div>
     <div class="panel">
@@ -233,19 +308,22 @@
 
 <footer class="pied">
   <div>Outil d'aide au dimensionnement à usage professionnel, qui ne remplace pas le jugement de l'ingénieur. Le NF DTU 68.3 P1-1-1 vise les installations de ventilation des bâtiments d'habitation ; ailleurs, sa méthode est reprise hors de son domaine. Le désenfumage relève d'un autre outil. Méthode et sources : rouage en haut à droite.</div>
-  <div class="noprint">Tout le calcul se fait dans le navigateur : rien n'est envoyé ni conservé ailleurs, hormis le dernier réseau et le choix du thème, gardés dans ce navigateur.</div>
+  <div class="noprint">Tout le calcul se fait dans le navigateur : rien n'est envoyé ni conservé ailleurs, hormis le dernier réseau, ses fonds de plan et les préférences d'affichage, gardés dans ce navigateur.</div>
   <div class="noprint">Pilotable par une IA (calcul, contrôle et note) : <a href="llms.txt">llms.txt</a>.</div>
 </footer>
 
 <script src="src/charte.js?v=1"></script>
 <script src="src/donnees.js?v=1"></script>
-<script src="src/singularites.js?v=1"></script>
-<script src="src/aeraulique.js?v=1"></script>
+<script src="src/singularites.js?v=3"></script>
+<script src="src/aeraulique.js?v=3"></script>
+<script src="src/trace.js?v=1"></script>
 <script src="src/pilotage_ia.js?v=1"></script>
-<script src="src/api_ia.js?v=2"></script>
-<script src="src/synoptique.js?v=1"></script>
+<script src="src/api_ia.js?v=4"></script>
+<script src="src/vue3d.js?v=1"></script>
+<script src="src/fonds.js?v=1"></script>
+<script src="src/traceur.js?v=1"></script>
 <script src="src/charte_b27.js?v=1"></script>
 <script src="src/note_b27.js?v=1"></script>
-<script src="src/gaines.js?v=1"></script>
+<script src="src/gaines.js?v=3"></script>
 </body>
 </html>

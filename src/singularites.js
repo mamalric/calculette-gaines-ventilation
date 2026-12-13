@@ -153,20 +153,33 @@
 
   /* ------------------------------------------------------------------ tés
      o = { sens: "aller" (divergence) | "retour" (confluence), branche: "direct" | "derivation",
+           angle : angle du piquage, 90 (défaut) ou 45, qui ne joue que sur la dérivation,
            sCommun, qCommun : tronçon commun (côté ventilateur), sBranche, qBranche : la branche calculée,
            freres : [{ s, q, branche }] autres branches du même nœud }
-     Retourne { nom, zeta, vRef: "commun" | "branche", source, approx }. */
+     Retourne { nom, zeta, vRef: "commun" | "branche", source, approx }, plus piquage45: true quand la
+     valeur à 45° est appliquée, ou garde90: "confluence" | "rectangulaire" quand 45° est demandé et que
+     la valeur à 90° est conservée. */
+  const GARDE_90 = {
+    confluence: "piquage à 45° demandé, pertes à 90° conservées : les formules de confluence à 45° du § A.3.2.3, telles qu'imprimées, sont douteuses, et la confluence rectangulaire (§ A.3.3.3) n'est donnée qu'à 90°.",
+    rectangulaire: "piquage à 45° demandé, valeur à 90° conservée : le NF DTU 68.3 ne donne qu'un cas de piquage circulaire sur conduit rectangulaire, droit (§ A.3.4.3, figure A.17)."
+  };
   function te(o) {
     const sC = o.sCommun, sB = o.sBranche, qC = o.qCommun, qB = o.qBranche;
     const freres = (o.freres || []).filter(f => f && f.s);
     const vC = vit(sC, qC), vB = vit(sB, qB);
     const direct = o.branche === "direct";
+    const a45 = !direct && Number(o.angle) === 45;
     let r;
     if (o.sens === "aller") {
       if (rond(sC)) {
         if (direct) {
           // § A.3.2.4, branche rectiligne : ζ = 0,4 (1 - v2/v)², vitesse amont commune
           r = { nom: "Té, passage direct (divergence)", zeta: 0.4 * Math.pow(1 - vB / vC, 2), vRef: "commun", source: src("§ A.3.2.4", "divergence, branche rectiligne") };
+        } else if (a45) {
+          // § A.3.2.4, branche latérale, 0 < α < 60° : ζ = A' (1 + x² - 2 x cos α), vitesse de la branche V1 ;
+          // à diamètres égaux aussi (la condition D1/D < 1 est lue comme visant le cas à 90°)
+          const x = vB / vC, ap = x <= 0.8 ? 1 : 0.9;
+          r = { nom: "Té, dérivation à 45° (divergence)", zeta: ap * (1 + x * x - 2 * x * Math.cos(Math.PI / 4)), vRef: "branche", source: src("§ A.3.2.4", "divergence à 45°, branche latérale"), piquage45: true };
         } else {
           // § A.3.2.4, branche latérale à 90° : cas 1 si D1/D < 1, cas 2 à diamètres égaux ; vitesse de la branche V1
           const x = vB / vC, ap = x <= 0.8 ? 1 : 0.9, egal = diam(sB) >= diam(sC) - 0.5;
@@ -184,10 +197,12 @@
         const l = lire(T.A16, aire(sB) / aire(sC), qB / qC);
         r = { nom: "Té, piquage (divergence)", zeta: l.zeta, vRef: "branche", source: src("§ A.3.4.3, tableau A.16", "piquage circulaire sur conduit rectangulaire") };
         if (l.hors) r.approx = "rapports hors du tableau A.16 : entrée de bord retenue.";
+        if (a45) r.garde90 = "rectangulaire";
       } else {
-        // § A.3.3.4, tableau A.11 : dérivation rectangulaire à arêtes vives, à 90°
-        const l = lire(T.A11, vB / vC, 90);
-        r = { nom: "Té, dérivation (divergence)", zeta: l.zeta, vRef: "branche", source: src("§ A.3.3.4, tableau A.11", "dérivation rectangulaire à 90°") };
+        // § A.3.3.4, tableau A.11 : dérivation rectangulaire à arêtes vives, colonne 90° ou 45°
+        const l = lire(T.A11, vB / vC, a45 ? 45 : 90);
+        r = { nom: a45 ? "Té, dérivation à 45° (divergence)" : "Té, dérivation (divergence)", zeta: l.zeta, vRef: "branche", source: src("§ A.3.3.4, tableau A.11", `dérivation rectangulaire à ${a45 ? 45 : 90}°`) };
+        if (a45) r.piquage45 = true;
         if (l.hors) r.approx = "rapport des vitesses hors du tableau A.11 (0,5 à 3) : entrée de bord retenue.";
       }
     } else {
@@ -221,6 +236,8 @@
         }
       }
     }
+    // confluences : le 45° n'est pas appliqué (voir GARDE_90)
+    if (a45 && o.sens === "retour") r.garde90 = "confluence";
     // formes mêlées que le texte ne traite pas : formule circulaire avec le diamètre hydraulique, ou tableau rectangulaire
     const horsForme = rond(sC) ? !rond(sB) : (o.sens === "retour" ? rond(sB) : direct && rond(sB));
     if (horsForme && !r.approx) r.approx = rond(sC) ? "branche non circulaire sur un tronçon circulaire : diamètre hydraulique pris pour diamètre." : "branche circulaire sur un tronçon rectangulaire : cas lu dans le tableau des conduits rectangulaires.";
@@ -284,7 +301,7 @@
 
   const HYPOTHESES = [
     "Pertes singulières : coefficients ζ de l'annexe A du NF DTU 68.3 P1-1-1, lus sans interpolation ; entre deux entrées d'un tableau, l'entrée la plus défavorable (§ A.3).",
-    "Tés : piquages à 90° ; branche \"directe\" quand le tronçon continue dans l'axe du tronçon qui l'alimente sur le synoptique (sans coordonnées : la branche saisie, sinon celle de plus fort débit), dérivation sinon.",
+    "Tés : piquages à 90° ; branche \"directe\" quand le tronçon continue dans l'axe du tronçon qui l'alimente sur le tracé (sans coordonnées : la branche saisie, sinon celle de plus fort débit), dérivation sinon.",
     "Divergence circulaire, branche rectiligne (§ A.3.2.4) : le texte imprime \"v2/S\" ; on lit le rapport des vitesses v2/v.",
     "Dérivation rectangulaire (tableau A.11) : le texte ne précise pas la vitesse de référence ; on prend celle de la branche, comme au tableau A.16 dont les valeurs sont voisines.",
     "Transformations : angle de 30° pour les tableaux rectangulaires ; réductions circulaires coniques d'angle au plus 45° (tableau A.1) ; passages de rectangulaire à circulaire lus dans les tableaux A.12 et A.14, les tableaux A.13 et A.15 du texte paraissant erronés.",
@@ -292,7 +309,23 @@
     "Flexibles : formule majorante des § A.3.5.1 et A.3.5.2 (10⁷ au lieu de 9·10⁶ du § A.2.1), longueur majorée de 2 m par coude."
   ];
 
-  const API = { SOURCE, T, RAYONS, ANGLE_TRANSFO, HYPOTHESES, lire, coude, te, changement, flexible };
+  /* Hypothèses de la note. Sans piquage à 45° demandé, la liste de base. Sinon la ligne des tés est
+     remplacée : o = { appliques : nombre de piquages calculés à 45°, confluence et rectangulaire :
+     nombre de piquages demandés à 45° qui gardent la valeur à 90° }. */
+  function hypotheses(o) {
+    const h = HYPOTHESES.slice();
+    if (!o || !(o.appliques || o.confluence || o.rectangulaire)) return h;
+    const i = h.findIndex(x => x.startsWith("Tés :"));
+    const s = n => n > 1 ? "s" : "";
+    const l = [h[i].replace("Tés : piquages à 90° ;", "Tés : piquages à 90° ou à 45° selon le réglage du projet et des tronçons ;")];
+    if (o.appliques) l.push(`Piquages à 45° (${o.appliques} piquage${s(o.appliques)} en divergence) : conduit circulaire, ζ = A' (1 + (v1/v)² - 2 (v1/v) cos 45°) du § A.3.2.4, appliqué aussi à diamètres égaux (le cas D1/D = 1 n'est écrit qu'à 90°) ; dérivation rectangulaire, colonne 45° du tableau A.11. La branche rectiligne d'un conduit circulaire ne dépend pas de l'angle. Les raccords à 45° sont à prescrire au CCTP et à reporter sur les plans.`);
+    if (o.confluence) l.push(`Confluences (reprise, extraction, air neuf) : ${o.confluence} piquage${s(o.confluence)} à 45° calculé${s(o.confluence)} avec les pertes à 90°. Les formules à 45° du § A.3.2.3 telles qu'imprimées sont douteuses (pour un piquage de faible débit, la branche latérale y perd plus qu'à 90°) et la confluence rectangulaire (§ A.3.3.3) n'est donnée qu'à 90°.`);
+    if (o.rectangulaire) l.push(`Piquages circulaires sur conduit rectangulaire : ${o.rectangulaire} piquage${s(o.rectangulaire)} à 45° calculé${s(o.rectangulaire)} avec la valeur à 90°, seul cas donné (§ A.3.4.3).`);
+    h.splice(i, 1, ...l);
+    return h;
+  }
+
+  const API = { SOURCE, T, RAYONS, ANGLE_TRANSFO, HYPOTHESES, GARDE_90, hypotheses, lire, coude, te, changement, flexible };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (racine) racine.SINGULARITES_GV = API;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : null);

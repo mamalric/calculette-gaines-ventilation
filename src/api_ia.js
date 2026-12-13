@@ -45,10 +45,11 @@
   function schema() {
     return {
       type: "object",
-      description: "Réseau d'air ramifié (arbre) : un ou plusieurs ventilateurs (type source), des nœuds de dérivation, des bouches (type groupe : bouches de soufflage, de reprise ou d'extraction, prises d'air neuf, rejets) et les tronçons qui les relient. Chaque tronçon qui part d'un ventilateur porte son réseau (soufflage, reprise, extraction, air_neuf, rejet) ; les tronçons en aval en héritent. Les coordonnées x et y sont facultatives : la page dispose le synoptique elle-même.",
+      description: "Réseau d'air ramifié (arbre) : un ou plusieurs ventilateurs (type source), des nœuds de dérivation, des bouches (type groupe : bouches de soufflage, de reprise ou d'extraction, prises d'air neuf, rejets) et les tronçons qui les relient. Chaque tronçon qui part d'un ventilateur porte son réseau (soufflage, reprise, extraction, air_neuf, rejet) ; les tronçons en aval en héritent. Les coordonnées x et y sont facultatives : sans elles, ou sans plan = 1, la page place le réseau sur un plan vierge en gardant les longueurs saisies. Avec plan = 1, x et y sont des mètres sur le plan et les longueurs et coudes se mesurent sur le tracé.",
       required: ["noeuds", "troncons"],
       properties: {
         projet: { type: "string", description: "Nom de l'affaire." },
+        plan: { type: "integer", enum: [1], description: "Présent quand le réseau est tracé en plan : x et y des nœuds en mètres (y vers le bas), longueur et coudes de chaque tronçon mesurés sur le tracé (sommets pts, hauteurs des nœuds, altitudes des niveaux), sauf lonMan et coudesMan." },
         parametres: {
           type: "object",
           properties: {
@@ -57,15 +58,20 @@
             ambiance: { type: "string", enum: ["nr30", "nr40", "industriel"], default: "nr30", description: "Ambiance des locaux pour le critère abaque (courbes NR 30, NR 40, ou industriel)." },
             perteCible: { type: "number", default: 1, description: "Perte linéique visée en Pa/m (critère perte)." },
             vitesses: { type: "object", description: "Vitesses maximales en m/s hors logement (critère vitesse) : principal, colonne, terminal. En logement, celles du NF DTU 68.3 P1-1-1 § 5.2 s'appliquent (6, 5, 4 m/s).", properties: { principal: { type: "number" }, colonne: { type: "number" }, terminal: { type: "number" } } },
-            forme: { type: "string", enum: ["circulaire", "rectangulaire", "oblong"], default: "circulaire", description: "Forme par défaut des gaines." },
+            forme: { type: "string", enum: ["circulaire", "mixte", "rectangulaire", "oblong"], default: "circulaire", description: "Forme par défaut des gaines. mixte : circulaire jusqu'au diamètre seuil, au-delà rectangulaire la plus plate de hauteur plat au plus ; colonnes en circulaire." },
+            seuil: { type: "number", default: 200, description: "Forme mixte : plus grand diamètre circulaire sur les parties horizontales, mm." },
+            plat: { type: "number", default: 200, description: "Forme mixte : hauteur des gaines rectangulaires, mm." },
+            dmin: { type: "number", default: 125, description: "Forme mixte : plus petit diamètre posé, mm." },
+            coefLongueur: { type: "number", default: 1, description: "Réseau tracé : coefficient appliqué aux longueurs mesurées." },
             rectangle: { type: "string", enum: ["compacte", "plate"], default: "compacte", description: "Rectangulaire ou oblong : section la plus compacte, ou la plus plate admise." },
             hauteurMax: { type: "number", default: 0, description: "Hauteur disponible en mm (0 : sans limite)." },
             materiau: { type: "string", enum: ["lisse", "beton"], default: "lisse", description: "Conduits : tôle ou lisses (k = 3e6), béton (k = 5e6), NF DTU 68.3 P1-1-1 § A.2.1." },
             rayon: { type: "string", default: "standard", description: "Géométrie des coudes (voir gaines_catalogue, rayons)." },
+            piquage: { type: "integer", enum: [90, 45], default: 90, description: "Angle des piquages des tés, en degrés. 45 ne change que la branche piquée en divergence (soufflage, rejet) : NF DTU 68.3 P1-1-1 § A.3.2.4 en circulaire, tableau A.11 en rectangulaire. En confluence (reprise, extraction, air neuf) et pour un piquage circulaire sur conduit rectangulaire, les pertes à 90° sont conservées et signalées." },
             etancheite: { type: ["string", "null"], default: null, description: "Classe d'étanchéité des réseaux (voir gaines_catalogue) ; null : fuites non comptées." },
             niveauComposants: { type: "string", enum: ["faible", "normale", "importante"], default: "normale", description: "Niveau des pertes par défaut des bouches et composants (FD CEN/TR 16798-4, tableau 11)." },
             rendement: { type: "number", default: 0.5, description: "Rendement global par défaut des ventilateurs (puissance absorbée)." },
-            etages: { type: "array", description: "Niveaux du bas vers le haut, altitude du plancher en m.", items: { type: "object", required: ["nom", "altitude"], properties: { nom: { type: "string" }, altitude: { type: "number" } } } }
+            etages: { type: "array", description: "Niveaux du bas vers le haut, altitude du plancher en m.", items: { type: "object", required: ["nom", "altitude"], properties: { nom: { type: "string" }, altitude: { type: "number" }, hg: { type: "number", description: "Hauteur de l'axe des gaines au-dessus du plancher, m (défaut 2,8)." } } } }
           }
         },
         noeuds: {
@@ -105,14 +111,19 @@
             type: "object", required: ["id", "de", "vers"],
             properties: {
               id: { type: "string" }, de: { type: "string", description: "Nœud côté ventilateur." }, vers: { type: "string" },
-              longueur: { type: "number", description: "Longueur développée en m." },
+              longueur: { type: "number", description: "Longueur développée en m. Réseau tracé (plan = 1) : recalculée d'après le tracé." },
+              pts: { type: "array", description: "Réseau tracé : sommets intermédiaires { x, y } des coudes du tronçon, en mètres.", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } } } },
+              lonMan: { type: "number", description: "Réseau tracé : longueur imposée à la place de la longueur mesurée, m." },
+              coudesMan: { type: "object", description: "Réseau tracé : coudes imposés à la place de ceux du tracé.", properties: { c90: { type: "integer" }, c45: { type: "integer" } } },
+              brancheMan: { type: "string", enum: ["direct", "derivation"], description: "Réseau tracé : passage direct ou dérivation imposé à la place de la géométrie." },
               reseau: { type: "string", enum: ENUM_RESEAU, description: "Sur un tronçon qui part du ventilateur seulement." },
               forme: { type: "string", enum: ["circulaire", "rectangulaire", "oblong", "flexible"] },
               d: { type: "number", description: "Diamètre imposé, mm." }, l: { type: "number", description: "Largeur imposée, mm." }, h: { type: "number", description: "Hauteur imposée, mm." },
               hauteurMax: { type: "number", description: "Hauteur disponible sur ce tronçon, mm." },
               ambiance: { type: "string", enum: ["nr30", "nr40", "industriel"] },
               coudes90: { type: "integer", minimum: 0 }, coudes45: { type: "integer", minimum: 0 },
-              branche: { type: "string", enum: ["direct", "derivation"], description: "Té à l'origine du tronçon : passage direct ou dérivation. Déduit du synoptique quand les nœuds ont des coordonnées ; sans coordonnées : la valeur saisie (si une branche du nœud en porte une, les autres sont des dérivations), sinon la branche de plus fort débit est le passage direct." },
+              piquage: { type: "integer", enum: [90, 45], description: "Angle du piquage à l'origine du tronçon (sa dérivation sur le tronçon qui l'alimente), en degrés. Absent : parametres.piquage." },
+              branche: { type: "string", enum: ["direct", "derivation"], description: "Té à l'origine du tronçon : passage direct ou dérivation. Déduit du tracé quand les nœuds ont des coordonnées ; sans coordonnées : la valeur saisie (si une branche du nœud en porte une, les autres sont des dérivations), sinon la branche de plus fort débit est le passage direct." },
               accessoires: { type: "array", items: { type: "object", properties: { nom: { type: "string" }, pa: { type: "number", description: "Perte en Pa (fabricant)." }, zeta: { type: "number" } } } }
             }
           }
@@ -130,8 +141,9 @@
     const verif = (val, liste, nom) => { if (val != null && !liste.includes(val)) erreurs.push(`${nom} : ${JSON.stringify(val)} inconnu ; valeurs admises : ${liste.join(", ")}.`); };
     const p = r.parametres;
     verif(p.usage, ["habitation", "tertiaire"], "parametres.usage"); verif(p.critere, ["abaque", "vitesse", "perte"], "parametres.critere");
-    verif(p.ambiance, ["nr30", "nr40", "industriel"], "parametres.ambiance"); verif(p.forme, ["circulaire", "rectangulaire", "oblong"], "parametres.forme");
+    verif(p.ambiance, ["nr30", "nr40", "industriel"], "parametres.ambiance"); verif(p.forme, ["circulaire", "mixte", "rectangulaire", "oblong"], "parametres.forme");
     verif(p.materiau, Object.keys(DON.K_DTU).filter(k => k !== "flexible"), "parametres.materiau");
+    verif(p.piquage, [90, 45], "parametres.piquage");
     if (p.etancheite != null) verif(p.etancheite, Object.keys(DON.ETANCHEITE.classes), "parametres.etancheite");
     r.noeuds = Array.isArray(r.noeuds) ? r.noeuds : []; r.troncons = Array.isArray(r.troncons) ? r.troncons : [];
     const ids = new Set();
@@ -164,9 +176,10 @@
       if (tids.has(t.id)) erreurs.push(`Tronçon ${t.id} en double.`); tids.add(t.id);
       if (!ids.has(t.de)) erreurs.push(`Tronçon ${t.id} : nœud de départ ${t.de} inconnu.`);
       if (!ids.has(t.vers)) erreurs.push(`Tronçon ${t.id} : nœud d'arrivée ${t.vers} inconnu.`);
-      if (t.longueur == null) { t.longueur = 5; ajouts.push(`${t.id}.longueur = 5 m (défaut)`); }
+      if (t.longueur == null && !r.plan) { t.longueur = 5; ajouts.push(`${t.id}.longueur = 5 m (défaut)`); }
       if (t.reseau != null) verif(t.reseau, ENUM_RESEAU, `troncons[${t.id}].reseau`);
       if (t.forme != null) verif(t.forme, ["circulaire", "rectangulaire", "oblong", "flexible"], `troncons[${t.id}].forme`);
+      if (t.piquage != null) verif(t.piquage, [90, 45], `troncons[${t.id}].piquage`);
       const a = r.noeuds.find(n => n.id === t.de);
       if (a && a.type === "source" && !t.reseau) {
         const deja = new Set(r.troncons.filter(u => u.de === a.id && u.reseau).map(u => u.reseau));
@@ -180,6 +193,8 @@
       const i = ajouts.indexOf(`parametres.usage = ${JSON.stringify(A.PARAMETRES_DEFAUT.usage)} (défaut)`);
       ajouts.splice(i < 0 ? ajouts.length : i, i < 0 ? 0 : 1, "parametres.usage = habitation (VMC collective de logements)");
     }
+    // réseau tracé : longueurs, coudes et tés se lisent sur la géométrie
+    if (r.plan && !erreurs.length && r.noeuds.every(n => n.x != null && n.y != null)) charge("./trace.js", "TRACE").deriver(r);
     return { reseau: r, ajouts, erreurs };
   }
 
@@ -335,6 +350,7 @@
       classes_etancheite: Object.entries(DON.ETANCHEITE.classes).map(([id, c]) => ({ id, facteur: `${c.K} x p^${DON.ETANCHEITE.exposant} l/(s.m2)` })),
       classes_sfp: DON.SFP.classes,
       rayons_coudes: SING ? SING.RAYONS : [],
+      piquages_degres: [90, 45],
       vmc_collective: { source: DON.VMC.source, sections_tableau_1: DON.VMC.tableau1, vitesses_max_ms: DON.VMC.vitesses, perte_max_pa_par_m: DON.VMC.perteMax,
         foisonnement: "NF DTU 68.3 P1-1-1 § 5.1.8 : " + DON.VMC.foisonnement.map(f => (f.nMax == null ? "au-delà" : "N <= " + f.nMax) + " : k = " + f.k).join(" ; "),
         fuites: DON.VMC.fuites, entrees_air_pa: DON.VMC.entreesAir, tirage_pa_par_m: DON.VMC.tirage, plage_bouches_exemple_pa: DON.VMC.plageExemple },
@@ -373,11 +389,11 @@
     return [
       { name: "gaines_lire", title: "Lire le réseau de la page", lieu: "page", lecture: true, description: "Rend le réseau affiché dans la page (celui que l'utilisateur a saisi) et le résumé de son calcul.", inputSchema: sansEntree },
       { name: "gaines_charger", title: "Charger un réseau dans la page", lieu: "page", lecture: false,
-        description: "Remplace le réseau de la page par celui donné, dispose le synoptique s'il n'a pas de coordonnées, recalcule et rend le résumé. Le réseau remplacé reste récupérable par gaines_restaurer.",
+        description: "Remplace le réseau de la page par celui donné, le place sur le plan s'il n'est pas tracé (plan = 1), recalcule et rend le résumé. Le réseau remplacé reste récupérable par gaines_restaurer.",
         inputSchema: { type: "object", required: ["reseau"], properties: { reseau: schema() } } },
       { name: "gaines_restaurer", title: "Restaurer le réseau d'avant", lieu: "page", lecture: false, description: "Remet dans la page le réseau qu'avait remplacé le dernier gaines_charger.", inputSchema: sansEntree },
       { name: "gaines_note", title: "Note de calcul", lieu: "page", lecture: true,
-        description: "Produit la note de calcul à la charte B27 (page de garde, hypothèses, synoptique, tableaux, conclusion) pour le réseau de la page, à imprimer en PDF depuis le navigateur. Option affaire : champs de la page de garde (projet, lieu, phase, numero, reference, date, indice, moa, moaAdresse, archi, archiAdresse, etabli, verifie). L'indice ne change qu'à une nouvelle diffusion.",
+        description: "Produit la note de calcul à la charte B27 (page de garde, hypothèses, synoptique 3D, tableaux, conclusion) pour le réseau de la page, à imprimer en PDF depuis le navigateur. Option affaire : champs de la page de garde (projet, lieu, phase, numero, reference, date, indice, moa, moaAdresse, archi, archiAdresse, etabli, verifie). L'indice ne change qu'à une nouvelle diffusion.",
         inputSchema: { type: "object", properties: {
           affaire: { type: "object", additionalProperties: { type: "string" }, description: "Champs de la page de garde à reprendre (ils restent enregistrés dans la page)." },
           sortie: { type: "string", enum: ["ouvrir", "telecharger", "html", "resume"], default: "ouvrir", description: "ouvrir : nouvel onglet ; telecharger : fichier .html ; html : rend le HTML complet ; resume : titre, nom de fichier et sommaire seulement." } } } }
@@ -392,6 +408,7 @@
         { fichier: "src/api_ia.js", global: "B27_IA", node: "require('./src/api_ia.js')", role: "outils, schémas, calcul et résumé" },
         { fichier: "src/pilotage_ia.js", global: "PILOTAGE_IA", node: "require('./src/pilotage_ia.js')", role: "partie commune du pilotage par une IA des outils B27 (window.B27, WebMCP, serveur MCP)" },
         { fichier: "src/aeraulique.js", global: "AERAU", node: "require('./src/aeraulique.js')", role: "moteur aéraulique" },
+        { fichier: "src/trace.js", global: "TRACE", node: "require('./src/trace.js')", role: "tracé sur plan : longueurs, coudes et tés lus sur la géométrie" },
         { fichier: "src/donnees.js", global: "DONNEES_GV", node: "require('./src/donnees.js')", role: "valeurs relevées dans les textes, avec leurs sources" },
         { fichier: "src/singularites.js", global: "SINGULARITES_GV", node: "require('./src/singularites.js')", role: "coefficients ζ de l'annexe A du NF DTU 68.3 P1-1-1" }
       ],
@@ -407,7 +424,7 @@
   function actionsPage(page) {
     return C.actionsPage({ page, completer, resumer: resume, cle: "reseau",
       messages: {
-        coudes: n => `${n} angle${n > 1 ? "s" : ""} de tracé ajouté${n > 1 ? "s" : ""} au synoptique : tronçon${n > 1 ? "s" : ""} de longueur nulle, sans coude compté ni effet sur le calcul.`,
+        coudes: n => `${n} angle${n > 1 ? "s" : ""} de tracé ajouté${n > 1 ? "s" : ""} au tracé : tronçon${n > 1 ? "s" : ""} de longueur nulle, sans coude compté ni effet sur le calcul.`,
         noteVide: () => ["Rien à mettre dans la note : chargez d'abord un réseau relié à un ventilateur."]
       } });
   }
