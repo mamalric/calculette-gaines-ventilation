@@ -2,6 +2,12 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-13 (pilotage par une IA mis en commun)
+- Marius demande de brancher cette calculette sur la partie commune du pilotage par une IA, comme les six autres calculettes qui l'emploient depuis le 2026-11-29 (on attendait que le travail en cours sur ses fichiers soit commité).
+- `src/pilotage_ia.js` : copie identique de `_modele/_outils/pilotage-ia/pilotage_ia.js` (version du jour, dont le serveur MCP attend un outil asynchrone), chargée par la page avant `src/api_ia.js` et par Node. `src/api_ia.js` n'appelle plus que `actionsPage` et `brancherPage` de la partie commune ; ce qui dépend du calcul n'a pas changé. Messages propres gardés : angles de tracé ajoutés au synoptique, note sans réseau relié à un ventilateur.
+- `src/mcp_serveur.js` tient en quelques lignes (mêmes instructions), les tests prennent le client MCP commun et un test de plus compare la copie à la copie maîtresse ; `b27-outil.json` régénéré et `llms.txt` citent `src/pilotage_ia.js`. 13 tests du pilotage passés, ainsi que test_aeraulique.js, test_vmc.js et stress.js.
+- Vérifié dans Edge sans fenêtre (page ouverte depuis le disque) : aucune erreur dans la console, `window.B27` complet, exemple chargé, lu, note produite, réseau ou projet d'avant restauré.
+
 ## 2026-11-30 (mise en ligne de la version 2)
 - À la demande de Marius ("Oui") : version 2 poussée sur `dev` et `main` (commit 45a6c5b), site reconstruit par GitHub Pages.
 - Vérifié en ligne sur https://mamalric.github.io/calculette-gaines-ventilation/ : exemple VMC conforme, mêmes valeurs qu'en local (153 à 214 Pa au débit maximal, 127 à 203 Pa au débit minimal), exemple CTA inchangé (698 et 481 Pa), `b27-outil.json` et `llms.txt` à jour, aucune erreur dans la console.
