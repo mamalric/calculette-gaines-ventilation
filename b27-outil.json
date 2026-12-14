@@ -427,7 +427,7 @@
           },
           "cta": {
            "type": "object",
-           "description": "CTA : contour (profil vu de face : sommets [x, z] en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien profil en cases de 250 mm, \"i,k\", reste lu), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
+           "description": "CTA : contour (profil vu de face : sommets [x, z] en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien profil en cases de 250 mm, \"i,k\", reste lu), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm ; 0 : pas de piège sur ce piquage), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis, sauf piegeL à 0, un piège à son. Deux piquages superposés dont les gaines sont tracées côte à côte reçoivent une transformation désaxée.",
            "properties": {
             "contour": {
              "type": "array",
@@ -1292,7 +1292,7 @@
           },
           "cta": {
            "type": "object",
-           "description": "CTA : contour (profil vu de face : sommets [x, z] en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien profil en cases de 250 mm, \"i,k\", reste lu), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
+           "description": "CTA : contour (profil vu de face : sommets [x, z] en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien profil en cases de 250 mm, \"i,k\", reste lu), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm ; 0 : pas de piège sur ce piquage), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis, sauf piegeL à 0, un piège à son. Deux piquages superposés dont les gaines sont tracées côte à côte reçoivent une transformation désaxée.",
            "properties": {
             "contour": {
              "type": "array",

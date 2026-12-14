@@ -12,7 +12,7 @@ import zipfile
 
 RACINE = pathlib.Path(__file__).resolve().parent.parent
 SORTIE = RACINE / "pilotage-calculette-gaines.mcpb"
-VERSION = "11.0.0"
+VERSION = "13.0.0"
 MODULES = ["mcp_serveur.js", "api_ia.js", "pilotage_ia.js", "aeraulique.js", "donnees.js",
            "singularites.js", "catalogue.js", "pieces3d.js", "trace.js", "cta.js"]
 

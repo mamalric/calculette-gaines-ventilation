@@ -1069,7 +1069,11 @@
     return L.join("\n");
   }
   const APROPOS = {
-    versions: [{ v: "v11", date: "2026-12-14", titre: "Boutons en icônes",
+    versions: [{ v: "v13", date: "2026-12-14", titre: "Centrale : raccords superposés",
+      texte: "Deux raccords l'un au-dessus de l'autre dont les gaines sont tracées côte à côte reçoivent une transformation désaxée. Une case par raccord permet de dire qu'il n'a pas de piège à son." },
+      { v: "v12", date: "2026-12-14", titre: "Passage jour / nuit animé",
+        texte: "Le passage du thème clair au thème sombre s'ouvre en cercle depuis le bouton et le soleil et la lune se remplacent, comme dans la Bible technique. Le choix est désormais commun à tous les outils." },
+      { v: "v11", date: "2026-12-14", titre: "Boutons en icônes",
         texte: "En haut de la page, Ouvrir, Enregistrer, Synthèse et Note de calcul ne montrent plus que leur icône (le nom s'affiche au survol), le pilotage par une IA a sa propre icône, dont la couleur et la pastille disent l'état, et les boutons ne tournent plus au survol. Le guide du pilotage a son icône et montre les états du bouton." },
       { v: "v10", date: "2026-12-14", titre: "Guide : des demandes qui font gagner du temps",
         texte: "Les exemples à demander à l'assistant sont des tâches longues à la main (reporter des débits, équiper tout le réseau, comparer des solutions, recopier une fiche, préparer les tableaux), chacune avec son bouton \"Copier\"." },

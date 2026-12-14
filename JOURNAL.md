@@ -2,6 +2,17 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (centrale : raccords superposés)
+
+- Demande de Marius (relayée par la session des notes de calcul) : la vue ne dessinait pas les raccords superposés d'une centrale comme le fabricant les préconise ; les deux gaines restaient l'une sur l'autre.
+- Au départ d'une centrale dessinée, deux raccords qui se recouvrent en plan et dont les gaines sont tracées à part se désaxent chacun vers son tracé (rectangulaire, rectangulaire vers rond, rond). Longueur : la face la plus inclinée à 30°. Au-delà d'un côté droit (NF EN 1505, figure 5 b), la pièce dévoie et n'est pas figurée dans la norme.
+- Piège à son : longueur 0 (case décochée dans l'éditeur de la centrale) = aucun, sans alerte de perte non saisie. Rien de saisi : un piège d'un mètre, comme avant.
+- Publié à la demande de Marius.
+
+## 2026-12-14 (passage jour / nuit animé)
+
+- Demande de Marius : l'animation de la Bible technique, ajoutée à la charte et recopiée par `copier.py --tout`. Publié à sa demande.
+
 ## 2026-12-14 (charte séparée des réglages propres)
 
 - Demande de Marius, pour qu'un changement de la charte touche toutes les applications d'une commande : `src/style.css`, `src/charte.js` et `src/reseau.css` sont des copies identiques de `_modele/_outils/charte/`, à ne plus modifier ici. Les règles propres sont dans la feuille de l'outil, ses icônes dans `src/icones.js`. Le choix clair ou sombre est commun à tous les outils.

@@ -100,10 +100,11 @@
     return { id: "transfo_rect_circ", v: { a: r.l, b: r.h, d2: c.d, angle: 30 }, inverse: rond(a) };
   }
   const longueurTransfo = (ctx, a, b) => { if (meme(a, b)) return 0; const k = piecesTransfo(a, b); return cote(ctx, k.id, k.v, 0) + cote(ctx, k.id, k.v, 1); };
-  function transition(ctx, cur, vers) {
-    if (meme(cur.sec, vers)) return;
+  function transition(ctx, cur, vers, deport = 0) {
+    if (meme(cur.sec, vers) && !deport) return;
     if (rond(cur.sec) && !rond(vers) && Math.abs(cur.u[2]) < 0.7) cur.s = aPlat(cur.u);
     const k = piecesTransfo(cur.sec, vers), e = k.inverse ? 1 : 0;
+    if (deport) k.v.dy = k.inverse ? -deport : deport;   // le déport se donne dans le sens de l'air
     const x = poser(ctx, k.id, k.v, cur.p, k.inverse ? mul(cur.u, -1) : cur.u, cur.s, e, "transformation");
     if (x) cur.p = x.ports[1 - e].p;
     cur.sec = vers;
@@ -542,6 +543,29 @@
       return [...legs, ...reste];
     }
 
+    /* Piquages superposés (l'un au-dessus de l'autre sur la même face) dont les gaines sont tracées côte à côte : la
+       transformation de chaque piquage se désaxe pour rejoindre sa gaine. Sans cela les deux gaines resteraient l'une sur
+       l'autre et la vue en plan n'en montrerait qu'une. Au-delà de ce que des coudes savent faire, l'itinéraire s'en
+       charge. Rend, par départ, l'écart horizontal entre l'axe du piquage et le tracé. */
+    function desaxements(liste, q, dessin, centre, g_) {
+      const out = new Map(), infos = [];
+      for (const f of liste) {
+        const k = q[f.s.rs], n_ = K.normale(dessin, k.face), j = f.jambes.find(x => Math.abs(x.dir[2]) < 0.5);
+        if (!j || Math.abs(n_[2]) > 0.7 || dot(j.dir, n_) < 0.99) continue;   // ne part pas droit devant la face : rien à désaxer
+        const p = add(centre, K.monde(dessin, k.pos, g_)), travers = net(unit(cross(Z, n_)));
+        const large = sec => (rond(sec) ? sec.d : sec.l) / 1000 * ctx.g;
+        infos.push({ f, face: k.face, travers, axe: dot(p, travers), trace: dot(j.fin, travers),
+          piquage: large(f.piquage || f.sec), gaine: large(f.sec), seuil: Math.max(0.3, 3 * rondDe(f.sec).d / 1000 * ctx.g) });
+      }
+      for (const a of infos) {
+        const separes = infos.some(b => b !== a && b.face === a.face && Math.abs(a.axe - b.axe) < (a.piquage + b.piquage) / 2 &&
+          Math.abs(a.trace - b.trace) >= (a.gaine + b.gaine) / 2 - 0.05);
+        const e = a.trace - a.axe;
+        if (separes && Math.abs(e) > 0.02 && Math.abs(e) <= a.seuil) out.set(a.f, mul(a.travers, e));
+      }
+      return out;
+    }
+
     // départs des ventilateurs : un caisson, chaque gaine sortant par sa manchette, côte à côte
     const departs = new Map();
     for (const s of segs) if (!s.coupeDebut && (T.noeud(reseau, s.t.de) || {}).type === "source") { if (!departs.has(s.t.de)) departs.set(s.t.de, []); departs.get(s.t.de).push(prepare(s)); }
@@ -552,7 +576,8 @@
       if (cta) for (const f of liste) {
         const b = (cta.branches || {})[f.s.rs] || {};
         f.piquage = b.forme === "circulaire" && b.d > 0 ? { d: Number(b.d) } : b.forme === "rectangulaire" && b.l > 0 && b.h > 0 ? { l: Number(b.l), h: Number(b.h) } : null;
-        f.piege = Number(b.piegeL) > 0 ? Number(b.piegeL) : 1000;
+        // longueur saisie à 0 : pas de piège à son sur ce piquage ; rien de saisi : un piège d'un mètre
+        f.piege = b.piegeL != null && b.piegeL !== "" && Number(b.piegeL) === 0 ? 0 : Number(b.piegeL) > 0 ? Number(b.piegeL) : 1000;
       }
       // CTA dessinée : son profil extrudé, et chaque gaine part de son piquage, sur sa face
       const dessin = cta ? K.lire(n.cta) : null;
@@ -571,12 +596,15 @@
         const departs_ = {};
         for (const f of liste) departs_[f.s.rs] = (f.jambes.find(j => j.len >= 0.9 || Math.abs(j.dir[2]) < 0.7) || f.jambes[0]).dir;
         const q = K.piquages(dessin, departs_);
+        const deports = desaxements(liste, q, dessin, centre, g_);
         for (const f of liste) {
           const k = q[f.s.rs], n_ = K.normale(dessin, k.face), w = f.jambes.find(j => Math.abs(j.dir[2]) < 0.5);
           const cur = { p: add(centre, K.monde(dessin, k.pos, g_)), u: n_, s: aPlat(Math.abs(n_[2]) > 0.7 ? (w ? w.dir : [1, 0, 0]) : n_), sec: f.piquage || f.sec };
           ctx.t = f.s.t.id; ctx.rs = f.s.rs; ctx.noeuds = [racineDe(f.s.t.de), racineDe(f.s.t.vers)];
-          transition(ctx, cur, f.sec);
-          const x = poser(ctx, "organe_silencieux", { ...valeursOrgane(cur.sec), long: f.piege }, cur.p, cur.u, cur.s, 0, "silencieux");
+          // déport de la transformation, en mm de la pièce, vers la gaine tracée
+          const e = deports.get(f), deport = e ? Math.round(dot(e, cur.s) / ctx.g * 1000) : 0;
+          transition(ctx, cur, f.sec, deport);
+          const x = f.piege ? poser(ctx, "organe_silencieux", { ...valeursOrgane(cur.sec), long: f.piege }, cur.p, cur.u, cur.s, 0, "silencieux") : null;
           if (x) cur.p = x.ports[1].p;
           f.piegeSur = null;
           f.jambes = itineraire(cur, n_, f.jambes, centre, dir, (f.s.rs === "air_neuf" || f.s.rs === "rejet") && !reseau.troncons.some(t => t.de === f.s.t.vers));
@@ -622,9 +650,9 @@
         const v = q.v, vertical = Math.abs(v[2]) > 0.7, face = vertical ? demiH : Math.abs(v[0]) > 0.5 ? demiL : demiP;
         const cur = { p: add(add(add(centre, v, face), q.ecart), Z, vertical ? decal : niveau(q.f.s.rs)), u: v, s: q.s, sec: q.f.piquage || q.f.sec };
         if (q.f.hauteur != null) cur.p[2] = q.f.hauteur;
+        ctx.t = q.f.s.t.id; ctx.rs = q.f.s.rs; ctx.noeuds = [racineDe(q.f.s.t.de), racineDe(q.f.s.t.vers)];
+        transition(ctx, cur, q.f.sec);
         if (q.f.piege) {
-          ctx.t = q.f.s.t.id; ctx.rs = q.f.s.rs; ctx.noeuds = [racineDe(q.f.s.t.de), racineDe(q.f.s.t.vers)];
-          transition(ctx, cur, q.f.sec);
           // le piège à son suit la transformation ; une première partie trop courte le renvoie plus loin
           const jambes_ = q.f.jambes, besoin = 2 * cote(ctx, "organe_silencieux", { d: 160, long: q.f.piege }) + droiteMini(ctx, cur.sec);
           const coude_ = 1.5 * rondDe(cur.sec).d / 1000 * ctx.g;

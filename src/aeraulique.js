@@ -677,7 +677,7 @@
           }
           // la perte saisie sur la CTA l'emporte sur un silencieux posé en accessoire sur ce tronçon : compté une fois
           if (br.piegePa !== "" && num(br.piegePa, NaN) >= 0) { o.singulieres.push({ nom: "Piège à son de la CTA", dp: num(br.piegePa), source: "valeur du fabricant" }); piegeCta = true; }
-          else if (!(t.accessoires || []).some(estPiege)) (sansPiege[br.cta] = sansPiege[br.cta] || new Set()).add(RESEAUX[o.reseau].nom.toLowerCase());
+          else if (!br.sansPiege && !(t.accessoires || []).some(estPiege)) (sansPiege[br.cta] = sansPiege[br.cta] || new Set()).add(RESEAUX[o.reseau].nom.toLowerCase());
         }
         // accessoires posés sur le tronçon
         o.sansPerte = [];
@@ -712,7 +712,8 @@
       const n = parId[t.de];
       if (info.parent || !n || n.type !== "source" || (n.appareil || "cta") !== "cta") return null;
       const b = ((n.cta || {}).branches || {})[info.reseau] || {};
-      return { cta: n.id, piquage: piquageCta(b), piegePa: b.piegePa == null ? "" : b.piegePa };
+      const sans = b.piegeL != null && b.piegeL !== "" && Number(b.piegeL) === 0;
+      return { cta: n.id, piquage: piquageCta(b), piegePa: sans || b.piegePa == null ? "" : b.piegePa, sansPiege: sans };
     }
 
     // Perte propre d'une bouche, d'une prise d'air neuf ou d'un rejet (Pa)
@@ -908,7 +909,7 @@
       const fils = infos[id].enfants.map(e => R[e.id]).filter(x => x && x.section);
       for (const f of fils) if (aire(f.section) > aire(o.section) * 1.0001 && !f.impose && !o.impose) alerte("info", `Tronçon ${f.id} plus grand que le tronçon ${id} qui l'alimente (critère appliqué tronçon par tronçon).`, f.id);
     }
-    if (sources.some(x => (x.appareil || "cta") === "cta")) hypotheses.push("CTA : sur chaque piquage, pièce de transformation à la section du réseau puis piège à son (perte du fabricant à saisir) ; piquages et volume saisis d'après la fiche du fabricant.");
+    if (sources.some(x => (x.appareil || "cta") === "cta")) hypotheses.push("CTA : sur chaque piquage, pièce de transformation à la section du réseau puis piège à son quand il y en a un (perte du fabricant à saisir) ; piquages et volume saisis d'après la fiche du fabricant.");
     if ((p.forme || "") === "mixte") hypotheses.push(`Sections : circulaire jusqu'au diamètre ${fmt(num(p.seuil, 200), 0)}, au-delà rectangulaire la plus compacte, ${fmt(num(p.plat, 200), 0)} mm de haut au plus et rapport des côtés de 1 à ${fmt(num(p.rapportMax, 3), 1)} ; plus haute quand un piquage rond l'exige, jusqu'au Ø${fmt(num(p.piquageRondMax, 355), 0)}, au-delà le piquage se transforme ; en remontant vers le ventilateur, une fois en rectangulaire on y reste, colonnes comprises ; les autres colonnes en circulaire ; aucun diamètre sous ${fmt(num(p.dmin, 125), 0)} mm.`);
     if (!logement) hypotheses.push(`Bâtiment autre qu'un logement : le NF DTU 68.3 P1-1-1 vise les bâtiments d'habitation (§ 1) ; sa méthode de pertes singulières (annexe A) est reprise hors de son domaine, faute d'autre texte.`);
     // Piquages à 45° : comptés sur les résultats ; ceux du réglage du projet restés à 90° font une seule alerte

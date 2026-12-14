@@ -310,6 +310,36 @@ test("CTA dessinée : chaque gaine part de son piquage, sur sa face, et rejoint 
   }
 });
 
+test("CTA : deux piquages superposés se désaxent vers leurs gaines tracées côte à côte ; piegeL 0 : pas de piège", () => {
+  const AS = require("../src/assemblage3d.js");
+  const contour = [[0, 0], [2000, 0], [2000, 1500], [0, 1500]], branche = (z, extra) => ({ face: "x+", pos: [2000, 0, z], forme: "rectangulaire", l: 600, h: 400, ...extra });
+  const monter = (ecart, piegeL) => {
+    const r = neuf();
+    r.noeuds[0].cta = { contour, profondeur: 1100, tour: 0, branches: { soufflage: branche(450, piegeL === 0 ? { piegeL } : {}), reprise: branche(1100, piegeL === 0 ? { piegeL } : {}) } };
+    T.tracer(r, "V1", [{ x: 6, y: ecart }, { x: 14, y: ecart }], { reseau: "soufflage" });
+    T.poserBouche(r, 0, { x: 14, y: ecart + 2.5 }, { reseau: "soufflage", debit: 2500 });
+
+    T.tracer(r, "V1", [{ x: 6, y: -ecart }, { x: 14, y: -ecart }], { reseau: "reprise" });
+    T.poserBouche(r, 0, { x: 14, y: -ecart - 2.5 }, { reseau: "reprise", debit: 2500 });
+    T.deriver(r);
+    const poser = AS.assembler;
+    let asm;
+    AS.assembler = (...a) => (asm = poser(...a));
+    V.rendu(r, A.calculer(r), { numeros: false, res: 1, grossir: 1, ecart: 1 });
+    AS.assembler = poser;
+    assert.deepStrictEqual(asm.refus, []);
+    return { asm, r };
+  };
+  const { asm, r } = monter(0.45);
+  const desaxees = asm.pieces.filter(q => /^transfo_/.test(q.id) && q.valeurs.dy);
+  assert.deepStrictEqual(desaxees.map(q => Math.abs(q.valeurs.dy)), [450, 450], "les deux transformations se désaxent");
+  // selon le sens de l'air, la sortie de la pièce est son premier ou son second raccordement : on prend le plus éloigné du caisson
+  const fins = desaxees.map(q => q.ports.reduce((a, b) => (b.p[0] > a.p[0] ? b : a)).p[1] - r.noeuds[0].y).sort((a, b) => a - b);
+  assert.ok(Math.abs(fins[0] + 0.45) < 0.01 && Math.abs(fins[1] - 0.45) < 0.01, "chacune arrive sur sa gaine : " + fins.map(v => v.toFixed(2)));
+  assert.strictEqual(asm.pieces.filter(q => q.id === "organe_silencieux").length, 2, "rien de saisi : un piège par piquage");
+  assert.strictEqual(monter(0.45, 0).asm.pieces.filter(q => q.id === "organe_silencieux").length, 0, "longueur 0 : aucun piège");
+});
+
 test("CTA tracée en L aux cotes : la 3D, les cotes et la planche suivent le contour et la profondeur", () => {
   const K = require("../src/cta.js"), AS = require("../src/assemblage3d.js");
   const contour = [[0, 0], [2430, 0], [2430, 870], [1110, 870], [1110, 1640], [0, 1640]], cta = { contour, profondeur: 935, branches: {} };

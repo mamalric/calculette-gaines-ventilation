@@ -431,13 +431,15 @@
           `<span class="cta-face-nom">${k && k.pose ? K.FACES[k.face] : "à poser"}</span>` +
           `<select data-r="${x.id}" data-k="forme" aria-label="${esc(x.nom)} : forme"><option value="">Comme le réseau</option><option value="circulaire"${f === "circulaire" ? " selected" : ""}>Rond</option><option value="rectangulaire"${f === "rectangulaire" ? " selected" : ""}>Rectangulaire</option></select>` +
           `<span class="cta-dims">${f === "circulaire" ? "Ø " + nombre(x.id, "d", b.d, "Ø", x.nom + " : diamètre") : f === "rectangulaire" ? nombre(x.id, "l", b.l, "largeur", x.nom + " : largeur") + " x " + nombre(x.id, "h", b.h, "hauteur", x.nom + " : hauteur") : `<span class="vide">${esc(x.taille || "")}</span>`}</span>` +
-          `<span class="cta-pa">Piège à son ${nombre(x.id, "piegePa", b.piegePa, "Pa", x.nom + " : perte du piège à son")} Pa</span></div>`;
+          `<span class="cta-pa"><label><input type="checkbox" data-r="${x.id}" data-k="piege"${b.piegeL === 0 ? "" : " checked"} aria-label="${esc(x.nom)} : un piège à son sur ce piquage"> Piège à son</label>` +
+          (b.piegeL === 0 ? "" : ` ${nombre(x.id, "piegePa", b.piegePa, "Pa", x.nom + " : perte du piège à son")} Pa`) + `</span></div>`;
       }).join("");
       liste.querySelectorAll("[data-choix]").forEach(bt => bt.addEventListener("click", () => { vue.actif = bt.dataset.choix; liste_(); dessiner3d(); }));
       liste.querySelectorAll("[data-r]").forEach(inp => inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", () => {
         const b = cta.branches[inp.dataset.r] = cta.branches[inp.dataset.r] || {}, k = inp.dataset.k;
-        if (inp.value === "") delete b[k]; else b[k] = k === "forme" ? inp.value : Math.max(0, Number(inp.value) || 0);
-        if (k === "forme") liste_();
+        if (k === "piege") { if (inp.checked) delete b.piegeL; else b.piegeL = 0; }
+        else if (inp.value === "") delete b[k]; else b[k] = k === "forme" ? inp.value : Math.max(0, Number(inp.value) || 0);
+        if (k === "forme" || k === "piege") liste_();
         dessiner3d(); o.change();
       }));
     }

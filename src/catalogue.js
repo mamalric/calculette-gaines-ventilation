@@ -199,17 +199,19 @@
 
     { id: "transfo_circ", famille: "Circulaire", nom: "Transformation (réduction)", statut: "norme", source: "NF EN 1506 (septembre 2007), § 5.4.5, tableau 5, figure 8",
       formules: ["concentrique : l = (d1 - d2) / (2 tan(angle / 2))", "excentrique : l = (d1 - d2) / tan(angle)", "15° < angle < 60° (jusqu'à 90° embouti, d1 ≤ 315)"],
-      params: [pD("d1", "Diamètre d1", 315), pD("d2", "Diamètre d2", 250), { id: "angle", nom: "Angle", unite: "°", min: 16, max: 89, pas: 1, def: 30 }, pForme(["concentrique", "excentrique"])],
+      params: [pD("d1", "Diamètre d1", 315), pD("d2", "Diamètre d2", 250), { id: "angle", nom: "Angle", unite: "°", min: 16, max: 89, pas: 1, def: 30 }, pForme(["concentrique", "excentrique"]),
+        { id: "dy", nom: "Déport de l'axe", unite: "mm", min: -1500, max: 1500, pas: 25, def: 0 }],
       controle: p => { const a = avis(); diametre(a, p.d1, "d1"); diametre(a, p.d2, "d2");
-        if (p.d2 >= p.d1) return a.refus("d2 doit être plus petit que d1.");
+        if (p.d2 > p.d1 || (p.d2 === p.d1 && !p.dy)) return a.refus("d2 doit être plus petit que d1.");
         const max = p.d1 <= 315 ? 90 : 60;
         if (!(p.angle > 15 && p.angle < max)) a.refus(`Angle admis : plus de 15° et moins de ${max}° (NF EN 1506, figure 8).`);
-        combinaison(a, T5, 5, p.d1, p.d2); return a; },
-      cotes: p => [["l", lTransfoCirc(p)]],
-      ports: p => { const l = lTransfoCirc(p), dy = p.forme === "excentrique" ? (p.d1 - p.d2) / 2 : 0;
-        return [port("grand côté", pt(-l / 2), [-1, 0, 0], D(p.d1)), port("petit côté", pt(l / 2, -dy), X, D(p.d2))]; },
-      dessiner: (m, p) => { const l = lTransfoCirc(p), dy = p.forme === "excentrique" ? (p.d1 - p.d2) / 2 : 0;
-        cone(m, pt(-l / 2), pt(l / 2, -dy), rond(p.d1), rond(p.d2), m.piece(BLEU)); } },
+        if (p.d2 < p.d1) combinaison(a, T5, 5, p.d1, p.d2);
+        return a; },
+      cotes: p => [["l", lTransfoCirc(p)], ...(p.dy ? [["déport", Math.abs(p.dy)]] : [])],
+      ports: p => { const l = lTransfoCirc(p);
+        return [port("grand côté", pt(-l / 2), [-1, 0, 0], D(p.d1)), port("petit côté", pt(l / 2, axeCirc(p)), X, D(p.d2))]; },
+      dessiner: (m, p) => { const l = lTransfoCirc(p);
+        cone(m, pt(-l / 2), pt(l / 2, axeCirc(p)), rond(p.d1), rond(p.d2), m.piece(BLEU)); } },
 
     { id: "bouchon_circ", famille: "Circulaire", nom: "Bouchon", statut: "norme", source: "NF EN 1506 (septembre 2007), § 5.4.6, figure 9",
       formules: ["diamètres du tableau 1"], params: [pD("d", "Diamètre", 250)],
@@ -281,27 +283,30 @@
         collet(m, p.A / 2, p.d3, p.r, piece); seg(m, pt(0, p.A / 2), pt(0, l), rond(p.d3), null, piece); } },
 
     { id: "transfo_rect", famille: "Rectangulaire", nom: "Transformation entre rectangulaires", statut: "norme", source: "NF EN 1505 (octobre 1998), § 5.3, figure 5",
-      formules: ["angle : le plus grand entre deux faces opposées, < 60°", "l = plus grand écart de côté / (2 tan(angle / 2)) + 2 e, avec e ≥ 25"],
-      params: [pC("a", "Côté 1, largeur", 800), pC("b", "Côté 1, hauteur", 200), pC("c", "Côté 2, largeur", 500), pC("d", "Côté 2, hauteur", 200), { id: "angle", nom: "Angle", unite: "°", min: 10, max: 75, pas: 5, def: 30 }],
+      formules: ["angle : le plus grand entre deux faces opposées, < 60°", "l = plus grand écart de côté / (2 tan(angle / 2)) + 2 e, avec e ≥ 25",
+        "déport : écart des deux axes en largeur ; jusqu'à un côté droit c'est l'excentrique de la figure 5 ; au-delà la pièce dévoie (non figurée dans la norme) et sa face la plus inclinée fait l'angle choisi"],
+      params: [pC("a", "Côté 1, largeur", 800), pC("b", "Côté 1, hauteur", 200), pC("c", "Côté 2, largeur", 500), pC("d", "Côté 2, hauteur", 200), { id: "angle", nom: "Angle", unite: "°", min: 10, max: 75, pas: 5, def: 30 },
+        { id: "dy", nom: "Déport de l'axe", unite: "mm", min: -1500, max: 1500, pas: 25, def: 0 }],
       controle: p => { const a = avis(); cotes(a, p.a, p.b, "Côté 1"); cotes(a, p.c, p.d, "Côté 2");
-        if (p.a === p.c && p.b === p.d) a.refus("Les deux sections sont identiques.");
+        if (p.a === p.c && p.b === p.d && !p.dy) a.refus("Les deux sections sont identiques.");
         if (!(p.angle > 0 && p.angle < 60)) a.refus("Angle de moins de 60° (NF EN 1505, figure 5)."); return a; },
-      cotes: p => [["e", 25], ["l", lTransfo(p.a - p.c, p.b - p.d, p.angle) + 50]],
-      ports: p => { const l = lTransfo(p.a - p.c, p.b - p.d, p.angle) + 50;
-        return [port("côté 1", pt(-l / 2), [-1, 0, 0], R(p.a, p.b)), port("côté 2", pt(l / 2), X, R(p.c, p.d))]; },
-      dessiner: (m, p) => { const l = lTransfo(p.a - p.c, p.b - p.d, p.angle) + 50, piece = m.piece(BLEU), s0 = rect(p.a, p.b), s1 = rect(p.c, p.d);
-        seg(m, pt(-l / 2), pt(-l / 2 + 25), s0, null, piece); seg(m, pt(l / 2 - 25), pt(l / 2), s1, null, piece);
-        loft(m, [{ p: pt(-l / 2 + 25), c: [0, -1, 0], u: Z, l: p.a, h: p.b }, { p: pt(l / 2 - 25), c: [0, -1, 0], u: Z, l: p.c, h: p.d }], piece); } },
+      cotes: p => [["e", 25], ["l", lDesaxee(p) + 50], ...(p.dy ? [["déport", Math.abs(p.dy)]] : [])],
+      ports: p => { const l = lDesaxee(p) + 50;
+        return [port("côté 1", pt(-l / 2), [-1, 0, 0], R(p.a, p.b)), port("côté 2", pt(l / 2, p.dy || 0), X, R(p.c, p.d))]; },
+      dessiner: (m, p) => { const l = lDesaxee(p) + 50, piece = m.piece(BLEU), s0 = rect(p.a, p.b), s1 = rect(p.c, p.d), dy = p.dy || 0;
+        seg(m, pt(-l / 2), pt(-l / 2 + 25), s0, null, piece); seg(m, pt(l / 2 - 25, dy), pt(l / 2, dy), s1, null, piece);
+        loft(m, [{ p: pt(-l / 2 + 25), c: [0, -1, 0], u: Z, l: p.a, h: p.b }, { p: pt(l / 2 - 25, dy), c: [0, -1, 0], u: Z, l: p.c, h: p.d }], piece); } },
 
     { id: "transfo_rect_circ", famille: "Rectangulaire", nom: "Transformation rectangulaire et circulaire", statut: "norme", source: "NF EN 1505 (octobre 1998), § 5.3, figure 6",
       formules: ["angle < 60°", "l = plus grand écart / (2 tan(angle / 2)) + e + lp, avec e ≥ 25", "100 mm au moins pour passer du carré au rond (cote de dessin)"],
-      params: [pC("a", "Largeur a", 400), pC("b", "Hauteur b", 200), pD("d2", "Diamètre d2", 250), { id: "angle", nom: "Angle", unite: "°", min: 10, max: 75, pas: 5, def: 30 }],
+      params: [pC("a", "Largeur a", 400), pC("b", "Hauteur b", 200), pD("d2", "Diamètre d2", 250), { id: "angle", nom: "Angle", unite: "°", min: 10, max: 75, pas: 5, def: 30 },
+        { id: "dy", nom: "Déport de l'axe", unite: "mm", min: -1500, max: 1500, pas: 25, def: 0 }],
       controle: p => { const a = avis(); cotes(a, p.a, p.b, "Section"); diametre(a, p.d2, "d2"); if (!(p.angle > 0 && p.angle < 60)) a.refus("Angle de moins de 60° (NF EN 1505, figure 6)."); return a; },
-      cotes: p => [["e", 25], ["lp", emboitement(p.d2)], ["l", lRectCirc(p)]],
+      cotes: p => [["e", 25], ["lp", emboitement(p.d2)], ["l", lRectCirc(p)], ...(p.dy ? [["déport", Math.abs(p.dy)]] : [])],
       ports: p => { const l = lRectCirc(p);
-        return [port("rectangulaire", pt(-l / 2), [-1, 0, 0], R(p.a, p.b)), port("circulaire", pt(l / 2), X, D(p.d2))]; },
-      dessiner: (m, p) => { const l = lRectCirc(p), lp = emboitement(p.d2), piece = m.piece(BLEU);
-        seg(m, pt(-l / 2), pt(-l / 2 + 25), rect(p.a, p.b), null, piece); cone(m, pt(-l / 2 + 25), pt(l / 2 - lp), rect(p.a, p.b), rond(p.d2), piece); seg(m, pt(l / 2 - lp), pt(l / 2), rond(p.d2), null, piece); } },
+        return [port("rectangulaire", pt(-l / 2), [-1, 0, 0], R(p.a, p.b)), port("circulaire", pt(l / 2, p.dy || 0), X, D(p.d2))]; },
+      dessiner: (m, p) => { const l = lRectCirc(p), lp = emboitement(p.d2), piece = m.piece(BLEU), dy = p.dy || 0;
+        seg(m, pt(-l / 2), pt(-l / 2 + 25), rect(p.a, p.b), null, piece); cone(m, pt(-l / 2 + 25), pt(l / 2 - lp, dy), rect(p.a, p.b), rond(p.d2), piece); seg(m, pt(l / 2 - lp, dy), pt(l / 2, dy), rond(p.d2), null, piece); } },
 
     { id: "culotte_rect", famille: "Rectangulaire", nom: "Culotte franche (deux coudes accolés)", statut: "usage", source: "non figurée dans la NF EN 1505 ; chaque branche suit les cotes du coude (figure 3)",
       formules: ["a = a1 + a2 : les deux branches se partagent la largeur d'entrée", "chaque branche est un coude de rayon intérieur r ≥ 100"],
@@ -452,10 +457,21 @@
   }
   function lTransfoCirc(p) {
     const e = Math.max(1, p.d1 - p.d2);
+    if (p.dy) return Math.max(e / (2 * tang(p.angle)), (Math.abs(p.dy) + (p.d1 - p.d2) / 2) / Math.tan(p.angle * Math.PI / 180));
     return p.forme === "excentrique" ? e / Math.tan(p.angle * Math.PI / 180) : e / (2 * tang(p.angle));
   }
+  // axe du petit côté : le déport demandé, sinon celui de la forme excentrique
+  const axeCirc = p => p.dy || (p.forme === "excentrique" ? -(p.d1 - p.d2) / 2 : 0);
   function lTransfo(da, db, angle) { return Math.max(Math.abs(da), Math.abs(db)) / (2 * tang(angle)); }
-  function lRectCirc(p) { return Math.max(100, lTransfo(p.a - p.d2, p.b - p.d2, p.angle)) + 25 + emboitement(p.d2); }
+  // transformation entre rectangulaires : avec un déport, la face la plus inclinée fait au plus l'angle choisi
+  function lDesaxee(p) {
+    const l = lTransfo(p.a - p.c, p.b - p.d, p.angle);
+    return p.dy ? Math.max(l, (Math.abs(p.dy) + Math.abs(p.a - p.c) / 2) / Math.tan(p.angle * Math.PI / 180)) : l;
+  }
+  function lRectCirc(p) {
+    const devoie = p.dy ? (Math.abs(p.dy) + Math.abs(p.a - p.d2) / 2) / Math.tan(p.angle * Math.PI / 180) : 0;
+    return Math.max(100, lTransfo(p.a - p.d2, p.b - p.d2, p.angle), devoie) + 25 + emboitement(p.d2);
+  }
   function culotte(p) {
     const r1 = p.r + p.a1 / 2, r2 = p.r + p.a2 / 2;
     return { r1, r2, y1: p.a2 / 2 + r1 + 25, y2: p.a1 / 2 + r2 + 25 };
