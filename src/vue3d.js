@@ -11,6 +11,7 @@
   const R3D = enNode ? require("./rendu3d.js") : racine.RENDU3D;
   const C = enNode ? require("./catalogue.js") : racine.CATALOGUE;
   const AS = enNode ? require("./assemblage3d.js") : racine.ASSEMBLAGE3D;
+  const K = enNode ? require("./cta.js") : racine.CTA;
   const { add, sub, mul, dot, cross, norme, unit, Z } = P;
 
   const COULEURS = { soufflage: "#c4258f", reprise: "#2f8f5b", extraction: "#c0761a", air_neuf: "#2b7bba", rejet: "#8a5a3c" };
@@ -134,8 +135,9 @@
       if (x && montres.has(s.t.id)) ancres.push({ id: s.t.id, p: x.p, rs: s.rs, texte: s.t.id.replace(/^T/, "") + (o.sections && sec ? " · " + (sec.d ? "Ø" + sec.d : sec.l + "x" + sec.h) : "") });
     }
     const noms = posees.filter(q => q.id === "caisson" && q.nom).map(q => ({ p: add(q.O, Z, q.valeurs.h / 2000 + 0.45), texte: q.nom }));
+    const cotees = posees.flatMap(q => q.cotees || []);
     if (!m.p.length) return null;
-    return { m, posees, ancres, noms, ids, asm, etages, altNiveau, sols: sols(reseau, o), croisements: AS.croisements(posees, o.grossir).length };
+    return { m, posees, ancres, noms, cotees, ids, asm, etages, altNiveau, sols: sols(reseau, o), croisements: AS.croisements(posees, o.grossir).length };
   }
 
   /* ------------------------------------------------------------------ rendu en SVG */
@@ -146,7 +148,7 @@
     const cam = camera(o.azimut, o.elevation);
     const sc = scene(reseau, resultat, o);
     if (!sc) return { svg: "", ids: [], etiquettes: 0, chevauchements: 0, organes: [], genres: [], nomenclature: [], refus: [], alertes: [], croisements: 0, choisir: () => null };
-    const { m, posees, ancres, noms, ids, asm, etages, altNiveau, croisements } = sc;
+    const { m, posees, ancres, noms, cotees, ids, asm, etages, altNiveau, croisements } = sc;
 
     // cadrage
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -219,6 +221,15 @@
       }
       s.push(...lignes, ...textes);
     }
+    // cotes d'une CTA dessinée : seulement là où l'arête est assez longue à l'écran pour porter son nombre
+    for (const c of cotees) {
+      if (c.n && dot(c.n, cam.f) > -0.05) continue;
+      const a = ecran(c.a), b = ecran(c.b), [x, y] = ecran(c.p), h = o.police, w = c.texte.length * o.police * 0.56;
+      const boite = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < w * 1.15 || !libre(boite)) continue;
+      poser(boite);
+      s.push(`<text x="${n2(x)}" y="${n2(y + h * 0.35)}" font-size="${n2(h)}" text-anchor="middle" fill="#1b1b1b" stroke="#fff" stroke-width="${n2(h * 0.25)}" paint-order="stroke">${c.texte}</text>`);
+    }
     const genres = [...new Set(posees.map(q => q.genre).filter(Boolean))];
     return { svg: s.join(""), ids, azimut: o.azimut, reseaux: [...new Set(ancres.map(a => a.rs))], genres, organes: genres.filter(g => P.ORGANES[g] || g === "flexible"),
       nomenclature: posees.map(q => ({ id: q.id, t: q.t, genre: q.genre, niveau: q.niveau, valeurs: q.valeurs })), refus: asm.refus, alertes: asm.alertes, croisements,
@@ -254,13 +265,78 @@
     x = m + 4;
     for (const g of info.organes || []) if (P.ORGANES[g]) pastille(P.ORGANES[g].couleur, P.ORGANES[g].nom, y + 13.5);
     if ((info.organes || []).includes("flexible")) pastille("#8fb8d6", "Flexible", y + 13.5);
-    s.push(`<text x="${m + 4}" y="${y + 21}" font-size="2.9" fill="#555">Axonométrie du réseau seul${info.grossir > 1 ? ", gaines grossies " + String(info.grossir).replace(".", ",") + " fois" : ""}. Organes à leur encombrement indicatif.${" Reprise, extraction et rejet sont dessinés sous le soufflage."} Les numéros renvoient au tableau des tronçons.</text>`);
+    const legende = info.dessin || `Axonométrie du réseau seul${info.grossir > 1 ? ", gaines grossies " + String(info.grossir).replace(".", ",") + " fois" : ""}. Organes à leur encombrement indicatif. Reprise, extraction et rejet sont dessinés sous le soufflage. Les numéros renvoient au tableau des tronçons.`;
+    s.push(`<text x="${m + 4}" y="${y + 21}" font-size="2.9" fill="#555">${esc(legende)}</text>`);
     const c = W - m - 146;
     s.push(`<text x="${c}" y="${y + 6}" font-size="4.4" font-weight="700" fill="#222">${esc(info.projet || "Synoptique aéraulique")}</text>`,
-      `<text x="${c}" y="${y + 12.5}" font-size="3.8" fill="#222">Synoptique 3D : ${esc(info.titre)}</text>`,
+      `<text x="${c}" y="${y + 12.5}" font-size="3.8" fill="#222">${esc(info.document || "Synoptique 3D")} : ${esc(info.titre)}</text>`,
       `<text x="${c}" y="${y + 19}" font-size="3.2" fill="#555">${esc([info.phase, info.date, info.indice != null && info.indice !== "" ? "indice " + info.indice : null, info.etabli].filter(Boolean).join(" · "))}</text>`,
       `<text x="${W - m - 3}" y="${y + 19}" font-size="3.6" font-weight="700" text-anchor="end" fill="#222">Planche ${info.n} / ${info.total}</text>`);
     return svgDoc(W, H, s.join(""));
+  }
+
+  /* Vue d'une CTA dessinée : son profil vu de face et vu de dessus, aux cotes tracées, avec les piquages posés.
+     Rend le contenu de la zone de dessin d'une feuille (404 x 257) et l'échelle retenue. */
+  function planCta(reseau, R, n, c) {
+    const b = K.boite(c), o = K.centre(c), P = c.profondeur;
+    const ech = [10, 20, 25, 50, 100, 200].find(k => (b.x1 - b.x0) / k <= 130 && (b.z1 - b.z0) / k <= 165 && P / k <= 165) || 500;
+    const s = [], t = 3.2, f = n2;
+    const vue = cx => ({ X: x => cx + (x - o[0]) / ech, Z: z => 130 - (z - o[2]) / ech, Y: y => 130 - y / ech });
+    const face = vue(105), dessus = vue(303);
+    const rect = (x0, y0, x1, y1, attr) => s.push(`<rect x="${f(Math.min(x0, x1))}" y="${f(Math.min(y0, y1))}" width="${f(Math.abs(x1 - x0))}" height="${f(Math.abs(y1 - y0))}" ${attr}/>`);
+    const trait = (x0, y0, x1, y1) => s.push(`<line x1="${f(x0)}" y1="${f(y0)}" x2="${f(x1)}" y2="${f(y1)}" stroke="#222" stroke-width="0.4"/>`);
+    const texte = (x, y, mot, ancre = "middle", taille = t, gras = 400) => s.push(`<text x="${f(x)}" y="${f(y)}" font-size="${taille}" font-weight="${gras}" text-anchor="${ancre}" fill="#222">${esc(mot)}</text>`);
+    s.push('<g color="#222">');
+    for (const p of c.paves) rect(face.X(p.x0), face.Z(p.z0), face.X(p.x1), face.Z(p.z1), 'fill="#eef1f3"');
+    for (const q of K.cotes(c)) {
+      if (q.face[0] === "x") trait(face.X(q.plan), face.Z(q.a0), face.X(q.plan), face.Z(q.a1));
+      else trait(face.X(q.a0), face.Z(q.plan), face.X(q.a1), face.Z(q.plan));
+    }
+    rect(dessus.X(b.x0), dessus.Y(-P / 2), dessus.X(b.x1), dessus.Y(P / 2), 'fill="#eef1f3" stroke="#222" stroke-width="0.4"');
+    // les décrochés du dessus, vus en plan
+    for (const x of new Set(K.cotes(c).filter(q => q.face === "z+").flatMap(q => [q.a0, q.a1]))) if (x > b.x0 && x < b.x1) trait(dessus.X(x), dessus.Y(-P / 2), dessus.X(x), dessus.Y(P / 2));
+    // cotes du profil, puis largeur et profondeur en plan
+    const contour = c.contour;
+    if (contour) contour.forEach((a, i) => {
+      const q = contour[(i + 1) % contour.length], d = K.dehors(contour, i);
+      s.push(K.svgCote([face.X(a[0]), face.Z(a[1])], [face.X(q[0]), face.Z(q[1])], [d[0], -d[1]], String(Math.abs(q[0] - a[0]) + Math.abs(q[1] - a[1])), 11, t));
+    });
+    s.push(K.svgCote([dessus.X(b.x0), dessus.Y(-P / 2)], [dessus.X(b.x1), dessus.Y(-P / 2)], [0, 1], String(b.x1 - b.x0), 11, t));
+    s.push(K.svgCote([dessus.X(b.x1), dessus.Y(-P / 2)], [dessus.X(b.x1), dessus.Y(P / 2)], [1, 0], String(P), 11, t));
+    // les piquages posés : de face sur la face regardée, en manchette sur les autres
+    for (const rs of Object.keys(c.branches)) {
+      const br = c.branches[rs];
+      if (!br || !br.face || !br.pos || !COULEURS[rs]) continue;
+      const pos = K.surFace(c, br.face, br.pos) || K.milieu(c, br.face);
+      const tron = reseau.troncons.find(u => u.de === n.id && u.reseau === rs), sec = tron && R[tron.id] && R[tron.id].section;
+      const d = br.forme === "circulaire" && br.d > 0 ? { d: Number(br.d) } : br.forme === "rectangulaire" && br.l > 0 && br.h > 0 ? { l: Number(br.l), h: Number(br.h) } : sec || { d: 355 };
+      const l = d.d || d.l, h = d.d || d.h, coul = COULEURS[rs], nom = NOMS[rs] + " " + (d.d ? "Ø" + d.d : d.l + "x" + d.h), axe = br.face[0], sens = br.face[1] === "+" ? 1 : -1;
+      const plein = `fill="${coul}" fill-opacity="0.35" stroke="${coul}" stroke-width="0.5"`, cache = `fill="none" stroke="${coul}" stroke-width="0.5" stroke-dasharray="1.6 1.2"`;
+      const forme = (x, y, lx, ly, attr) => (d.d ? s.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(l / 2 / ech)}" ${attr}/>`) : rect(x - lx / 2 / ech, y - ly / 2 / ech, x + lx / 2 / ech, y + ly / 2 / ech, attr));
+      const S = 150 / ech;   // saillie dessinée d'une manchette
+      if (axe === "y") {
+        forme(face.X(pos[0]), face.Z(pos[2]), l, h, sens < 0 ? plein : cache);
+        texte(face.X(pos[0]), face.Z(pos[2]) + h / 2 / ech + t + 0.5, nom + (sens > 0 ? " (arrière)" : ""));
+        const y = dessus.Y(sens * P / 2);
+        rect(dessus.X(pos[0]) - l / 2 / ech, y, dessus.X(pos[0]) + l / 2 / ech, y - sens * S, plein);
+      } else if (axe === "x") {
+        const xf = face.X(pos[0]), xd = dessus.X(pos[0]);
+        rect(xf, face.Z(pos[2]) - h / 2 / ech, xf + sens * S, face.Z(pos[2]) + h / 2 / ech, plein);
+        texte(xf - sens * 1.5, face.Z(pos[2]) + t * 0.35, nom, sens > 0 ? "end" : "start");
+        rect(xd, dessus.Y(pos[1]) - l / 2 / ech, xd + sens * S, dessus.Y(pos[1]) + l / 2 / ech, plein);
+      } else {
+        const zf = face.Z(pos[2]);
+        rect(face.X(pos[0]) - l / 2 / ech, zf, face.X(pos[0]) + l / 2 / ech, zf - sens * S, plein);
+        texte(face.X(pos[0]), zf + (sens > 0 ? t + 0.8 : -1.6), nom);
+        forme(dessus.X(pos[0]), dessus.Y(pos[1]), l, h, sens > 0 ? plein : cache);
+        texte(dessus.X(pos[0]), dessus.Y(pos[1]) + h / 2 / ech + t + 0.5, nom + (sens < 0 ? " (dessous)" : ""));
+      }
+    }
+    s.push("</g>");
+    texte(105, 14, "Vue de face", "middle", 4.6, 700);
+    texte(303, 14, "Vue de dessus", "middle", 4.6, 700);
+    texte(202, 250, `${n.nom || n.id} : ${K.dimensions(c)}. Cotes en millimètres, échelle 1:${ech}.`, "middle", 3.6);
+    return { vue: s.join(""), echelle: ech };
   }
 
   /* Planches : un groupe de réseaux par feuille ; découpé par niveau quand les numéros ne tiennent plus,
@@ -296,12 +372,22 @@
       });
     }
     const a = o.affaire || {};
-    return listes.map((l, i) => {
+    // une feuille de plus par CTA dessinée
+    const ctas = listes.length ? reseau.noeuds.filter(n => n.type === "source" && (n.appareil || "cta") === "cta").map(n => ({ n, c: K.lire(n.cta) })).filter(x => x.c) : [];
+    const total = listes.length + ctas.length;
+    const cartouche = (titre, i) => ({ titre, projet: a.projet || reseau.projet, phase: a.phase, date: a.date, indice: a.indice, etabli: a.etabli, n: i + 1, total });
+    const feuilles = listes.map((l, i) => {
       const nb = reseau.troncons.filter(t => R[t.id] && l.opts.reseaux.includes(R[t.id].reseau)).length;
       const vue = rendu(reseau, resultat, { ...base, ...l.opts, sections: l.opts.numeros !== false && (l.opts.etage != null || nb <= 45) });
       return { titre: l.titre, ids: vue.ids, chevauchements: vue.chevauchements, manques: vue.manques || 0, organes: vue.organes,
-        svg: feuille(vue.svg, { titre: l.titre, grossir, reseaux: l.reseaux.filter(r => !vue.reseaux || vue.reseaux.includes(r)), organes: vue.organes, projet: a.projet || reseau.projet, phase: a.phase, date: a.date, indice: a.indice, etabli: a.etabli, n: i + 1, total: listes.length }) };
+        svg: feuille(vue.svg, { ...cartouche(l.titre, i), grossir, reseaux: l.reseaux.filter(r => !vue.reseaux || vue.reseaux.includes(r)), organes: vue.organes }) };
     });
+    ctas.forEach((x, k) => {
+      const titre = "CTA, profil et cotes" + (ctas.length > 1 ? " (" + (x.n.nom || x.n.id) + ")" : ""), p = planCta(reseau, R, x.n, x.c);
+      feuilles.push({ titre, ids: [], chevauchements: 0, manques: 0, organes: [],
+        svg: feuille(p.vue, { ...cartouche("profil et cotes" + (ctas.length > 1 ? " (" + (x.n.nom || x.n.id) + ")" : ""), listes.length + k), reseaux: Object.keys(COULEURS).filter(r => (x.c.branches[r] || {}).face), dessin: "Vue de la CTA à l'échelle 1:" + p.echelle + ". Trait interrompu : piquage sur une face cachée.", document: "CTA" }) });
+    });
+    return feuilles;
   }
 
   const API = { rendu, scene, camera, planches, svgDoc, meilleurAzimut, COULEURS, NOMS, GROUPES };

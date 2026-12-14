@@ -4,13 +4,13 @@
 
 Base URL: https://mamalric.github.io/calculette-gaines-ventilation/
 
-Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le jugement de l'ingénieur, qui vérifie les hypothèses et signe la note. Rien n'est envoyé à un serveur : le calcul tourne dans le navigateur ou dans Node.
+Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le jugement de l'ingénieur, qui vérifie les hypothèses et signe la note. Rien n'est envoyé à un serveur : le calcul tourne dans le navigateur ou dans Node. Seule exception, voulue par l'utilisateur : avec le bouton "Pilotage IA" de la page, la session IA de son poste lit le réseau saisi et peut le modifier.
 
 ## Trois façons de piloter
 
 1. Agent qui pilote un navigateur : ouvrir la page, puis en JavaScript `B27.outils()` pour la liste et `await B27.appeler(nom, entree)` pour lancer un outil. Raccourcis : `B27.exemple()` ou `B27.exemple("vmc")`, `B27.calculer(reseau)`, `B27.charger(reseau)`, `B27.lire()`, `B27.restaurer()`, `B27.note({ sortie: "ouvrir" })`. Dans un navigateur qui propose WebMCP, les mêmes outils sont déclarés par `document.modelContext.registerTool`.
 2. Agent qui exécute du code : télécharger `src/api_ia.js`, `src/pilotage_ia.js`, `src/aeraulique.js`, `src/trace.js`, `src/singularites.js` et `src/donnees.js` dans un même dossier, puis `node -e "const IA = require('./api_ia.js'); console.log(JSON.stringify(IA.calculer(IA.exemple()).resume, null, 1))"`. Fonctions : `IA.catalogue()`, `IA.exemple()` ou `IA.exemple("vmc")`, `IA.calculer(reseau)` (rend `{ reseau, resultat, resume }` : le réseau complété, le résultat brut du moteur et le résumé, seul à lire), `IA.debitReglementaire(local)`.
-3. Serveur MCP local (transport stdio, MCP 2026-07-28 et 2025-11-25) : cloner le dépôt puis `claude mcp add gaines -- node <dossier>/src/mcp_serveur.js`.
+3. Serveur MCP local (transport stdio, MCP 2026-07-28 et 2025-11-25) : cloner le dépôt puis `claude mcp add gaines -- node <dossier>/src/mcp_serveur.js`. Ce serveur pilote aussi la page ouverte : l'utilisateur y active le bouton "Pilotage IA", et `gaines_lire`, `gaines_modifier`, `gaines_charger` et `gaines_restaurer` agissent alors sur ce qu'il voit (liaison par `127.0.0.1:8874`, sur son poste seulement).
 
 ## Outils
 
@@ -18,7 +18,8 @@ Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le j
 - `gaines_exemple { type }` : un réseau complet au bon format, à recopier : `cta` (CTA de bureaux sur trois niveaux, par défaut) ou `vmc` (VMC collective d'un immeuble R+4 de logements).
 - `gaines_calculer { reseau }` : débits, sections, vitesses, pertes de charge, circuits les plus défavorisés, pression, puissance et SFP des ventilateurs, équilibrage des bouches, fuites, métré ; en VMC collective, champ `vmc` (débits maximal et minimal, plages de dépression admises, colonnes et coefficient de foisonnement, pertes du réseau de chaque bouche).
 - `gaines_debit { mode, ... }` : débit réglementaire d'un local : pièces de service d'un logement (arrêté du 24 mars 1982), personnel d'un local de travail (Code du travail art. R. 4222-6), public et occupants non salariés (RSD type art. 64.1), sanitaires, linge et cuisines collectives (RSD type art. 64.2). Le RSD repris est le règlement type : celui du département peut différer.
-- Dans la page seulement : `gaines_lire`, `gaines_charger { reseau }`, `gaines_restaurer`, `gaines_note { affaire, sortie }`.
+- Sur la page ouverte (dans la page, ou par le serveur MCP avec "Pilotage IA") : `gaines_lire { detail }` (essentiel par défaut : ventilateurs, locaux, tronçons, alertes ; `complet` : réseau entier), `gaines_modifier { noeuds, troncons, parametres, ajouter, supprimer }` (seuls les champs donnés changent, à préférer pour toute retouche), `gaines_charger { reseau }` (remplace tout), `gaines_restaurer`.
+- Dans la page seulement : `gaines_note { affaire, sortie }`.
 
 Chaque calcul rend un résumé : `conforme`, `verdict`, valeurs en unités explicites (`q_m3h`, `v_ms`, `R_pa_par_m`, `dp_pa`, `sfp_w_par_m3s`...), `ventilateurs`, `troncons`, `bouches` (avec la pression `a_equilibrer_pa`), `metre`, `fuites`, `alertes` qui citent le paragraphe du texte, `hypotheses`, `erreurs` et `completions` (valeurs prises par défaut ou déduites).
 
@@ -33,7 +34,7 @@ Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `gaines
 - Tés : `branche` (`direct` ou `derivation`) sur le tronçon qui part du nœud, quand le réseau n'a pas de coordonnées ; sinon la branche de plus fort débit est le passage direct.
 - Piquages : `parametres.piquage` 90 (défaut) ou 45, et `piquage` sur un tronçon pour s'en écarter. Le 45 ne change que la branche piquée en divergence (soufflage, rejet) ; en reprise, extraction et air neuf, et pour un piquage circulaire sur conduit rectangulaire, les pertes à 90° sont conservées, signalées dans les alertes et les hypothèses.
 - Niveaux : `parametres.etages` du bas vers le haut avec leur `altitude` en m ; `etage` d'un nœud est l'indice du niveau.
-- CTA : le noeud source peut porter `cta` : `profil` (cases de 250 mm "i,k", vues de face), `profondeur` en mm, `tour` sur le plan et `branches.{soufflage, reprise, air_neuf, rejet}` avec `face`, `pos`, `forme`, `d` ou `l` et `h`, `piegeL`, `piegePa`. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.
+- CTA : le noeud source peut porter `cta` : `contour` (profil vu de face : sommets `[x, z]` en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien `profil` en cases de 250 mm "i,k" reste lu), `profondeur` en mm, `tour` sur le plan et `branches.{soufflage, reprise, air_neuf, rejet}` avec `face`, `pos`, `forme`, `d` ou `l` et `h`, `piegeL`, `piegePa`. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.
 - Paramètres utiles : `usage` (`habitation` ou `tertiaire`), `critere` (`abaque`, `vitesse` ou `perte`), `ambiance` (`nr30`, `nr40`, `industriel`), `forme` (`mixte` : circulaire jusqu'au `seuil`, 200 mm, puis rectangulaire la plus compacte, de `plat`, 200 mm, de haut au plus, `rapportMax` 3 entre les côtés, plus haute pour recevoir un piquage rond jusqu'à `piquageRondMax` 355, une fois en rectangulaire on y reste jusqu'au ventilateur, aucun diamètre sous `dmin`, 125 mm), `hauteurMax`, `etancheite`, `rendement`, `piquage`, `flexBouche` (longueur de flexible au raccordement de chaque bouche, en m, 0 par défaut, comptée dans la perte de charge).
 - Accessoires d'un tronçon (`accessoires` : `nom`, `pa`) : la vue 3D les dessine d'après leur `type` ou leur nom (clapet coupe-feu, module de débit constant ou variable, silencieux ou piège à sons, registre, batterie).
 
@@ -51,7 +52,7 @@ Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `gaines
 - Le critère de dimensionnement, le rendement et les pertes des composants sont des choix de l'ingénieur : les lui faire confirmer, et remplacer les valeurs par défaut par celles des fabricants.
 - Hors logement, le NF DTU 68.3 P1-1-1 est appliqué hors de son domaine (il vise les bâtiments d'habitation) : le dire.
 - VMC collective : rendre la plage de dépression admise aux deux débits, pas une seule pression ; la plage des bouches par défaut est celle d'un exemple du texte, à remplacer par celle du fabricant.
-- `charger` remplace le réseau saisi par l'utilisateur dans la page ; `restaurer` le remet.
+- `charger` remplace le réseau saisi par l'utilisateur dans la page ; `restaurer` le remet. Pour changer quelques valeurs, `gaines_modifier`, jamais `gaines_charger`.
 
 ## Documents
 

@@ -246,10 +246,11 @@
    "y": 880.0,
    "l": 300.0,
    "h": 80.0,
-   "etat": "fait",
+   "etat": "en_cours",
    "titre": "Pilotage par une IA",
    "texte": [
-    "convention b27-outil 1 : window.B27, WebMCP, llms.txt, serveur MCP"
+    "convention b27-outil 1 : window.B27, WebMCP, llms.txt, serveur MCP",
+    "page ouverte pilotée depuis une session : à essayer dans Opera"
    ],
    "note": ""
   },

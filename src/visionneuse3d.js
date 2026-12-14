@@ -263,6 +263,12 @@
       dessus.fillStyle = couleur; dessus.fillText(texte, x, y);
     };
     for (const n of sc.noms) poser(n.p, n.texte, "700 13px Inter, Calibri, sans-serif", "#222", true);
+    const avant = V.camera(vue.az, vue.el).f;
+    for (const c of sc.cotees) {
+      if (c.n && c.n[0] * avant[0] + c.n[1] * avant[1] + c.n[2] * avant[2] > -0.05) continue;
+      const a = ecran(c.a), b = ecran(c.b);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 34) poser(c.p, c.texte, "600 11px Inter, Calibri, sans-serif", "#1b1b1b");
+    }
     if (!dom.numeros.checked) return;
     const choisi = vue.choix >= 0 ? sc.posees[vue.choix].t : null;
     for (const a of [...sc.ancres].sort((x, y) => (y.id === choisi) - (x.id === choisi))) poser(a.p, a.texte, (a.id === choisi ? "700 14px" : "600 12px") + " Inter, Calibri, sans-serif", a.id === choisi ? "#000" : "#22303a");
@@ -327,6 +333,7 @@
 
   // Cotes principales d'une pièce posée, en clair
   function cotes(q) {
+    if (q.id === "caisson") return q.dimensions || "";
     const p = q.valeurs || {}, l = [];
     if (p.d1 != null) l.push("Ø" + p.d1 + (p.d3 != null ? ", piquage Ø" + p.d3 : p.d2 != null ? " vers Ø" + p.d2 : ""));
     else if (p.A != null) l.push(p.A + "x" + p.B + (p.a != null ? ", départ " + p.a + "x" + p.b : ", piquage Ø" + p.d3));
@@ -342,7 +349,7 @@
     vue.choix = ref;
     if (ref < 0) { dom.fiche.hidden = true; return; }
     const q = sc.posees[ref], def = C.PIECES.find(x => x.id === q.id), tronc = q.t ? "Tronçon " + q.t.replace(/^T/, "") : q.nom || "Départ";
-    dom.fiche.innerHTML = `<b>${esc(tronc)}</b> · ${esc(def ? def.nom : q.id)}<br><span>${esc([q.id === "caisson" ? "" : cotes(q), q.niveau].filter(Boolean).join(" · "))} · ${esc(q.id)}</span>` +
+    dom.fiche.innerHTML = `<b>${esc(tronc)}</b> · ${esc(def ? def.nom : q.id)}<br><span>${esc([cotes(q), q.niveau].filter(Boolean).join(" · "))} · ${esc(q.id)}</span>` +
       (q.t ? `<button type="button" class="btn sec petit">Voir sur le plan</button>` : "");
     dom.fiche.hidden = false;
     const b = dom.fiche.querySelector("button");

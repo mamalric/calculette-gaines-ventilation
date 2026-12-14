@@ -288,13 +288,41 @@ test("CTA dessinée : chaque gaine part de son piquage, sur sa face, et rejoint 
     AS.assembler = poser;
     assert.deepStrictEqual(asm.refus, [], face + " " + tour);
     const caissons = asm.pieces.filter(q => q.id === "caisson");
-    assert.strictEqual(caissons.length, 3, "le profil en trois pavés");
+    assert.strictEqual(caissons.length, 1, "un seul volume, au profil dessiné");
+    assert.strictEqual(caissons[0].valeurs.profil.paves.length, 3, "le profil en trois pavés");
     const premier = asm.pieces.find(q => q.t && q.ports.length), n = K.normale(K.lire(r.noeuds[0].cta), face);
     const dir = premier.ports[1].p.map((v, i) => v - premier.ports[0].p[i]), l = Math.hypot(...dir);
     assert.ok(dir.reduce((s, v, i) => s + v * n[i], 0) / l > 0.99, "sort de la face " + face + " tournée de " + tour);
     const bouche = asm.pieces.find(q => q.genre === "bouche").O;
     assert.ok(Math.abs(bouche[0] - 14) < 0.6 && Math.abs(Math.abs(bouche[1]) - 2.5) < 0.6, face + " " + tour + " : bouche en " + bouche.map(v => v.toFixed(2)));
   }
+});
+
+test("CTA tracée en L aux cotes : la 3D, les cotes et la planche suivent le contour et la profondeur", () => {
+  const K = require("../src/cta.js"), AS = require("../src/assemblage3d.js");
+  const contour = [[0, 0], [2430, 0], [2430, 870], [1110, 870], [1110, 1640], [0, 1640]], cta = { contour, profondeur: 935, branches: {} };
+  const c = K.lire(cta);
+  for (const [rs, face] of [["soufflage", "x+"], ["reprise", "z+"], ["air_neuf", "x-"], ["rejet", "y+"]]) cta.branches[rs] = { face, pos: K.milieu(K.lire(cta), face), forme: "circulaire", d: 355 };
+  const r = neuf();
+  r.noeuds[0].cta = cta;
+  T.tracer(r, "V1", [{ x: 14, y: 0 }], { reseau: "soufflage" });
+  T.poserBouche(r, 0, { x: 14, y: 2.5 }, { reseau: "soufflage", debit: 900 });
+  T.deriver(r); T.numeroter(r);
+  const poser = AS.assembler;
+  let asm;
+  AS.assembler = (...a) => (asm = poser(...a));
+  const vue = V.rendu(r, A.calculer(r), { numeros: false, res: 8, grossir: 1, ecart: 1 });
+  AS.assembler = poser;
+  assert.deepStrictEqual(asm.refus, []);
+  const caisson = asm.pieces.find(q => q.id === "caisson");
+  assert.deepStrictEqual([caisson.valeurs.l, caisson.valeurs.p, caisson.valeurs.h], [2430, 935, 1640]);
+  assert.strictEqual(caisson.dimensions, "2430 x 1640 mm, profondeur 935 mm");
+  assert.ok(c.contour.length === 6 && vue.svg.length > 0);
+  const planches = V.planches(r, A.calculer(r), { affaire: {} }), feuille = planches[planches.length - 1];
+  assert.strictEqual(feuille.titre, "CTA, profil et cotes");
+  for (const cote of ["2430", "870", "1320", "770", "1110", "1640", "935"]) assert.ok(feuille.svg.includes(">" + cote + "</text>"), "cote " + cote + " sur la planche");
+  assert.ok(feuille.svg.includes("profondeur 935 mm") && feuille.svg.includes("Soufflage Ø355"));
+  assert.ok(planches[0].svg.includes("Planche 1 / " + planches.length), "la feuille CTA compte dans le total");
 });
 
 test("chaque bouche est dessinée à sa hauteur, quel que soit l'écart avec la gaine", () => {

@@ -2,6 +2,41 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (mise en ligne : synoptique 3D, profil de CTA aux cotes, pilotage de la page)
+
+- Marius demande de commiter, pousser et fusionner pour essayer en ligne. Commit unique sur `dev` pour les deux sessions du jour (mêmes fichiers), `main` avancé sur `dev`.
+- Part en ligne avec : le synoptique 3D et la bible des raccords (déjà sur `dev`), pas encore tous essayés par Marius ; les tableaux de dimensions tirés de normes sous licence, dont le sort reste à trancher.
+- Tests passés avant le commit : 24 aéraulique, 5 catalogue, 7 CTA, 16 IA, 24 tracé, 10 VMC, 400 réseaux au hasard.
+
+## 2026-12-14 (profil de la CTA tracé aux cotes)
+
+- Demande de Marius : dessiner le profil de la CTA en tapant la longueur de chaque trait en orthogonal (clic de départ, direction à la souris, valeur en mm, Entrée, jusqu'à fermeture), puis la profondeur, puis les piquages comme avant.
+- Fait : la grille de cases de 250 mm et le curseur de profondeur sont remplacés (`src/editeur_cta.js`, `src/cta.js`). Entrée sans valeur va à l'aplomb du départ ; les flèches du clavier donnent aussi la direction ; retour arrière (ou Ctrl+Z) annule le dernier trait et rouvre un contour fermé ; un clic sur le départ ferme ; un trait qui croise, touche ou recouvre le contour est refusé ; Échap abandonne un retracé. Cotes affichées sur le plan, profondeur saisie en mm.
+- Données : `cta.contour` (sommets `[x, z]` en mm). L'ancien `profil` en cases et le volume longueur, largeur, hauteur restent lus (ce dernier désormais aux cotes exactes) ; les piquages déjà posés gardent leur place.
+- Vue 3D : un seul volume au profil exact, cotes écrites quand l'arête a la place ; dimensions dans la fiche au clic. Planches : une feuille de plus par CTA dessinée (vue de face et vue de dessus cotées, piquages posés, échelle). Le calcul ne dépend que des piquages et du piège à son, pas du volume : inchangé.
+- Vérifié : tests passés (7 nouveaux dans `tests/test_cta.js`, 1 de plus sur le tracé) ; parcours complet à la souris et au clavier dans un Edge sans fenêtre (L aux cotes tapées, profondeur 950, quatre piquages, vue 3D, plein écran, planche, ancien profil en cases, thème sombre, 600 px), sans erreur de console. Pas essayé par Marius.
+- Choix à confirmer par Marius : la feuille CTA ajoutée aux planches ; un clic ailleurs que sur le départ ne trace rien tant qu'aucune longueur n'est tapée.
+- Travaillé dans le même dépôt que la session du pilotage, sans conflit. Rien de commité, poussé ni mis en ligne.
+
+## 2026-12-14 (pilotage : retouche ciblée et lecture courte)
+
+- Constat de l'essai précédent : pour changer une valeur, la session devait relire tout le réseau, le réécrire et le renvoyer, avec un risque de perte à la recopie. Marius a demandé la correction le même jour.
+- `gaines_modifier` : seuls les nœuds, tronçons et paramètres donnés changent (null retire une section imposée), avec ajouts et suppressions, tout ou rien ; champ inconnu ou valeur du mauvais type refusés. Sur un réseau tracé, longueur, coudes et branche donnés deviennent des valeurs imposées (sinon le tracé les recalculait en silence), et un nœud ajouté doit porter x et y (sinon la page redisposait tout le dessin).
+- `gaines_lire` rend par défaut l'essentiel (ventilateurs, locaux, une ligne par tronçon, alertes), le réseau entier avec `detail: "complet"`. Mesuré : 17 000 vers 2 800 caractères sur l'exemple CTA, 91 000 vers 21 000 sur un réseau de 122 nœuds.
+- Vérifié : tests passés (dont 16 IA et 7 sur le pont) ; dans le navigateur intégré, sur une copie temporaire à ports à part, débit et diamètre changés à l'écran sans autre effet. Une session ouverte avec l'ancien serveur et qui tient le lien refuse la nouvelle commande : le message dit de la fermer.
+- Rien de commité, poussé ni mis en ligne.
+
+## 2026-12-14 (page ouverte pilotée depuis une session Claude ou Codex)
+
+- Demande de Marius : en ouvrant sa calculette dans le navigateur, qu'une session Claude ou Codex la voie et la pilote. `window.B27`, WebMCP et le serveur MCP existants ne liaient pas la page ouverte à une session. Conception proposée puis validée par Marius le jour même, essai en local.
+- Cause trouvée d'abord : `cacheScope` valait "global", que Claude Code refuse : aucun outil ne se chargeait. Passé à "public".
+- Construit dans la partie commune (`src/pilotage_ia.js`) : le serveur MCP écoute en plus sur `127.0.0.1:8874` et la page s'y connecte par `fetch` quand le bouton "Pilotage IA" de l'en-tête est activé (éteint par défaut, mémorisé). Outils ajoutés au serveur : `gaines_lire`, `gaines_charger`, `gaines_restaurer`.
+- Plusieurs sessions : la première tient le port, les autres passent par elle et la remplacent. Plusieurs onglets : le dernier utilisé reçoit. Gardes : écoute locale, adresse et origine contrôlées (`https://mamalric.github.io`, `http://localhost:8774`), modification refusée quand une fenêtre de la page est ouverte.
+- Un chargement fait par la session s'annule par Ctrl+Z, garde le niveau affiché quand le réseau est le même, et s'annonce par un message. Pied de page et `llms.txt` disent que la session lit la saisie quand le bouton est activé.
+- Vérifié : tests passés (24 aéraulique, 23 tracé, 5 catalogue, 15 IA, 10 VMC, 6 sur le pont) ; dans le navigateur intégré, lecture puis débit d'une bouche changé par un serveur MCP à part (1 750 vers 2 250 m³/h à l'écran), relais entre deux serveurs, reprise après arrêt du premier, aller-retour du réseau à l'identique, annulation, rechargement de page. Défaut corrigé à l'essai : "IA : bloquée" affiché à tort sur la page locale.
+- Pas vérifié : l'essai dans Opera par Marius avec une session neuve (la connexion du `claude` en ligne de commande avait expiré) ; la page en ligne sur github.io, qui demandera l'autorisation d'accès local du navigateur ; un grand réseau (la lecture de l'exemple pèse déjà 17 000 caractères).
+- Rien de commité, poussé ni mis en ligne ; rien déclaré dans Codex.
+
 ## 2026-12-14 (règles R23 et R26 à R31 codées : sections et dessin des raccords)
 
 - Relevé de Marius sur les captures du réseau d'essai, classé par cause, puis validé : "la plus plate possible" supprimée ; partie droite d'au moins une fois le diamètre et 200 mm ; piquage transformé au-delà du Ø355, seuil réglable par projet.

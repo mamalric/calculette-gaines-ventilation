@@ -14,6 +14,17 @@ const proche = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m || ""} $
 // Client MCP et en-tête _meta de la partie commune des outils B27 (src/pilotage_ia.js).
 const C = require("../src/pilotage_ia.js");
 const client = () => C.clientMCP(path.join(__dirname, "..", "src", "mcp_serveur.js"));
+// port du pont avec la page propre au test : jamais celui d'une session en cours
+const PORT = 20000 + Math.floor(Math.random() * 20000);
+process.env.B27_PONT_PORT = String(PORT);
+const PAGE = ["gaines_lire", "gaines_modifier", "gaines_charger", "gaines_restaurer"];
+// page simulée : prend la commande suivante du pont, rend le résultat de repondre(commande)
+async function servir(repondre) {
+  const poster = async (chemin, corps) => (await fetch(`http://127.0.0.1:${PORT}${chemin}`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:8774" }, body: JSON.stringify({ outil: IA.OUTIL.id, page: "test", actif: 1, ...corps }) })).json();
+  let r = {};
+  while (!r.commande) r = await poster("/page/attendre", {});
+  await poster("/page/resultat", { n: r.commande.n, resultat: repondre(r.commande) });
+}
 const META = C.META_MCP;
 const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines_debit"];
 
@@ -102,8 +113,8 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
     assert.ok(ini.result.capabilities.tools && ini.result.serverInfo.name === "calculette-gaines-ventilation" && ini.result.instructions);
     c.notifier("notifications/initialized");
     const l = await c.demander("tools/list");
-    assert.deepStrictEqual(l.result.tools.map(t => t.name), OUTILS);
-    assert.ok(l.result.tools.every(t => t.annotations.readOnlyHint === true && !("lieu" in t)));
+    assert.deepStrictEqual(l.result.tools.map(t => t.name), [...OUTILS, ...PAGE]);
+    assert.ok(l.result.tools.every(t => t.annotations.readOnlyHint === !["gaines_modifier", "gaines_charger", "gaines_restaurer"].includes(t.name) && !("lieu" in t)));
     const ex = await c.demander("tools/call", { name: "gaines_exemple", arguments: {} });
     const r = await c.demander("tools/call", { name: "gaines_calculer", arguments: { reseau: ex.result.structuredContent } });
     assert.strictEqual(r.result.isError, false);
@@ -129,13 +140,29 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
     assert.ok(d.result._meta["io.modelcontextprotocol/serverInfo"].name === "calculette-gaines-ventilation");
     const l = await c.demander("tools/list", { _meta: META });
     assert.strictEqual(l.result.resultType, "complete");
-    assert.strictEqual(l.result.tools.length, OUTILS.length);
+    assert.strictEqual(l.result.tools.length, OUTILS.length + PAGE.length);
     const r = await c.demander("tools/call", { name: "gaines_calculer", arguments: { reseau: IA.exemple() }, _meta: META });
     assert.strictEqual(r.result.resultType, "complete");
     assert.strictEqual(r.result.structuredContent.conforme, true);
     const v = await c.demander("tools/list", { _meta: { ...META, "io.modelcontextprotocol/protocolVersion": "2099-01-01" } });
     assert.strictEqual(v.error.code, -32022);
     assert.deepStrictEqual(v.error.data, { supported: ["2026-07-28"], requested: "2099-01-01" });
+    await c.fermer();
+  });
+  await test("serveur MCP et page ouverte : charger et lire passent par le pont", async () => {
+    const c = client();
+    await c.demander("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    let recue;
+    const page = servir(x => { recue = x; return { ok: false, erreurs: ["refus de la page"] }; });
+    const ch = await c.demander("tools/call", { name: "gaines_charger", arguments: { reseau: { noeuds: [], troncons: [] } } });
+    await page;
+    assert.deepStrictEqual([recue.nom, recue.entree], ["gaines_charger", { reseau: { noeuds: [], troncons: [] } }]);
+    assert.strictEqual(ch.result.isError, true, "un chargement refusé est signalé");
+    const page2 = servir(() => ({ reseau: { projet: "à l'écran" }, resume: null }));
+    const li = await c.demander("tools/call", { name: "gaines_lire", arguments: {} });
+    await page2;
+    assert.strictEqual(li.result.isError, false);
+    assert.strictEqual(li.result.structuredContent.reseau.projet, "à l'écran");
     await c.fermer();
   });
   await test("WebMCP : outils déclarés par registerTool et exécutés comme window.B27", async () => {
@@ -150,8 +177,8 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
       affaire: () => {}, note: () => { throw new Error("pas de note hors navigateur"); } };
     const B27 = IA.brancherPage(page);
     try {
-      assert.deepStrictEqual(declares.map(o => o.name), [...OUTILS, "gaines_lire", "gaines_charger", "gaines_restaurer", "gaines_note"]);
-      assert.strictEqual(B27.webmcp, 8);
+      assert.deepStrictEqual(declares.map(o => o.name), [...OUTILS, "gaines_lire", "gaines_modifier", "gaines_charger", "gaines_restaurer", "gaines_note"]);
+      assert.strictEqual(B27.webmcp, 9);
       assert.ok(declares.every(o => typeof o.execute === "function" && o.inputSchema && typeof o.annotations.readOnlyHint === "boolean"));
       assert.strictEqual(declares.find(o => o.name === "gaines_charger").annotations.readOnlyHint, false);
       const vide = await B27.appeler("gaines_note", {});
@@ -165,6 +192,56 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
       assert.strictEqual(B27.lire().reseau.noeuds.length, 1);
       await assert.rejects(B27.appeler("eau_froide_cvc_calculer", {}), /inconnu ici/);
     } finally { delete global.document; delete global.localStorage; delete global.B27; }
+  });
+  await test("retouche ciblée sur un réseau tracé : seul ce qui est demandé change, tout ou rien", async () => {
+    const T = require("../src/trace.js");
+    const stock = {};
+    global.localStorage = { getItem: k => (k in stock ? stock[k] : null), setItem: (k, v) => { stock[k] = String(v); } };
+    let reseau = IA.completer(IA.exemple()).reseau;
+    T.mettreAuPlan(reseau); T.deriver(reseau);
+    let resultat = A.calculer(reseau);
+    const actions = IA.actionsPage({ cle: "essai", reseau: () => reseau, resultat: () => resultat, pret: () => true,
+      installer: r => { reseau = T.deriver(r); resultat = A.calculer(reseau); return 0; }, affaire: () => {}, note: () => null });
+    try {
+      const avant = JSON.parse(JSON.stringify(reseau));
+      const court = actions.lire({});
+      assert.ok(!court.reseau && court.locaux.some(l => l.id === "B1" && l.debit_m3h === 300) && court.troncons.length === avant.troncons.length);
+      assert.ok(JSON.stringify(court).length < JSON.stringify(actions.lire({ detail: "complet" })).length / 3, "lecture courte au moins trois fois plus légère");
+      const m = actions.modifier({ noeuds: [{ id: "B1", debit: 500 }] });
+      assert.strictEqual(m.ok, true, JSON.stringify(m.erreurs));
+      assert.deepStrictEqual(m.modifications, ["B1.debit : 300 -> 500"]);
+      assert.ok(/1950 m3\/h/.test(m.verdict), m.verdict);
+      const attendu = JSON.parse(JSON.stringify(avant)); attendu.noeuds.find(n => n.id === "B1").debit = 500;
+      assert.deepStrictEqual(reseau, attendu, "rien d'autre ne bouge");
+      const l = actions.modifier({ troncons: [{ id: "T4", longueur: 12, d: 315 }] });
+      assert.strictEqual(l.ok, true, JSON.stringify(l.erreurs));
+      const t4 = reseau.troncons.find(t => t.id === "T4");
+      assert.deepStrictEqual([t4.lonMan, t4.longueur, t4.d], [12, 12, 315], "longueur imposée, pas écrasée par le tracé");
+      assert.strictEqual(actions.modifier({ troncons: [{ id: "T4", d: null }] }).ok, true);
+      assert.strictEqual(reseau.troncons.find(t => t.id === "T4").d, undefined);
+      const fige = JSON.stringify(reseau);
+      for (const [ch, motif] of [
+        [{ noeuds: [{ id: "B1", debit: 100 }, { id: "ZZ", debit: 1 }] }, /ZZ introuvable/],
+        [{ noeuds: [{ id: "B1", débit: 100 }] }, /champ débit inconnu/],
+        [{ noeuds: [{ id: "B1", debit: "beaucoup" }] }, /refusée/],
+        [{ parametres: { ambiance: "nr99" } }, /refusée/],
+        [{ ajouter: { noeuds: [{ id: "B9", type: "groupe", debit: 50 }] } }, /donner x et y/],
+        [{ supprimer: { noeuds: ["B1"] } }, /inconnu/],
+        [{ noeuds: [{ id: "B1", debit: 500 }] }, /Rien à changer/]
+      ]) {
+        const r = actions.modifier(ch);
+        assert.strictEqual(r.ok, false, JSON.stringify(ch));
+        assert.ok(r.erreurs.some(e => motif.test(e)), `${JSON.stringify(ch)} : ${r.erreurs}`);
+        assert.strictEqual(JSON.stringify(reseau), fige, "aucune modification partielle");
+      }
+      const b1 = reseau.noeuds.find(n => n.id === "B1");
+      const aj = actions.modifier({ ajouter: { noeuds: [{ id: "B9", type: "groupe", nom: "Archives", debit: 50, etage: 1, x: b1.x + 2, y: b1.y }], troncons: [{ id: "T99", de: "S2", vers: "B9" }] } });
+      assert.strictEqual(aj.ok, true, JSON.stringify(aj.erreurs));
+      assert.ok(reseau.troncons.find(t => t.id === "T99").longueur > 0, "longueur mesurée sur le plan");
+      assert.strictEqual(actions.modifier({ supprimer: { noeuds: ["B9"], troncons: ["T99"] } }).ok, true);
+      assert.strictEqual(actions.restaurer({}).ok, true);
+      assert.ok(reseau.noeuds.some(n => n.id === "B9"), "retour avant la dernière retouche");
+    } finally { delete global.localStorage; }
   });
   await test("piquages : 90° par défaut, 45° accepté, autre angle refusé, visible dans le résumé", () => {
     const d = IA.completer(IA.exemple());

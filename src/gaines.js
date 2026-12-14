@@ -311,9 +311,8 @@
   function resumeCta(n) {
     const c = window.CTA.lire(n.cta);
     if (!c) return "CTA non dessinée. Sur chaque piquage : transformation, piège à son, réseau.";
-    const b = window.CTA.boite(c), m = v => fmt(v / 1000, 2);
     const poses = reseauxDe("cta").filter(r => (c.branches[r] || {}).face).map(r => `${A.RESEAUX[r].nom.toLowerCase()} (${window.CTA.FACES[c.branches[r].face]})`);
-    return `${m(b.x1 - b.x0)} x ${m(b.z1 - b.z0)} m, profondeur ${m(c.profondeur)} m ; ${poses.length ? "posés : " + poses.join(", ") : "piquages placés d'après le tracé"}.`;
+    return `Profil${c.contour ? " de " + c.contour.length + " côtés" : ""}, ${window.CTA.dimensions(c)} ; ${poses.length ? "posés : " + poses.join(", ") : "piquages placés d'après le tracé"}.`;
   }
   // Direction dans laquelle part la gaine tracée de chaque réseau, dans le repère de la vue 3D (y vers le haut du plan)
   function departCta(n, reseauId) {
@@ -784,15 +783,21 @@
   document.addEventListener("keyup", e => { if (e.key === " ") trc.espace = false; });
 
   /* ---------------- fichiers */
-  function remplacer(r) {
+  // parIA : chargement par une session IA : Ctrl+Z y revient, et la vue reste en place quand c'est
+  // le même réseau, modifié (plus de la moitié de ses nœuds retrouvés)
+  function remplacer(r, parIA) {
+    const retrouves = reseau.noeuds.filter(n => (r.noeuds || []).some(m => m.id === n.id && m.type === n.type)).length;
+    const meme = !!parIA && retrouves > reseau.noeuds.length / 2, niveau = trc.niveau;
+    if (parIA) avant(); else { annules.length = 0; refaits.length = 0; }
     reseau = adopter(r);
     trc.sel = null; trc.trait = null; trc.niveau = 0;
-    annules.length = 0; refaits.length = 0; boutonsAnnuler();
+    boutonsAnnuler();
     const s = reseau.noeuds.find(n => n.type === "source");
     if (s) { trc.sel = { type: "noeud", id: s.id }; trc.niveau = s.etage || 0; }
+    if (meme) trc.niveau = Math.min(niveau, reseau.parametres.etages.length - 1);
     initAffaire();
     parametres(); recalculer(); panneau(); ongletsNiveaux();
-    if (!$("onglet-reseau").hidden) trc.cadrer(); else cadre = false;
+    if (!meme) { if (!$("onglet-reseau").hidden) trc.cadrer(); else cadre = false; }
     F.charger(P().etages.map(e => e.fond && e.fond.id)).then(() => trc.dessiner());
   }
   $("bNouveau").addEventListener("click", () => { if (confirm("Effacer le réseau en cours ?")) remplacer(vierge()); });
@@ -1065,7 +1070,7 @@
   }
   const APROPOS = {
     versions: [{ v: "v5", date: "2026-12-14", titre: "Synoptique 3D : raccords et organes",
-        texte: "CTA : un éditeur où l'on dessine son profil, avec vue en trois dimensions, et où l'on pose les quatre piquages sur les faces ; reprise en vert, soufflage en magenta, air neuf en bleu ; sur chaque piquage, transformation, piège à son puis réseau, au dessin comme au calcul. Sections : en circulaire puis rectangulaire, la section la plus compacte (l'option \"la plus plate admise\" est retirée), 1:3 au plus entre les côtés, assez haute pour les piquages ronds jusqu'au Ø355, et, une fois en rectangulaire, rectangulaire jusqu'au ventilateur. Dessin : le conduit principal est celui qui porte le plus de débit, les départs se rangent selon leur destination, un rectangulaire reste à plat. Les raccords viennent d'une bible paramétrique calée sur les normes (NF EN 1506 en circulaire, NF EN 1505 en rectangulaire), consultable sur la page bible.html : aucune pièce hors de ses cotes n'est dessinée. Les accessoires saisis sont dessinés : clapet coupe-feu, module de débit constant ou variable, silencieux, registre, batterie. Flexible de 1 m à chaque bouche, à la longueur réelle de sa courbe quand la bouche est plus basse, jusqu'à 2 m au plus, compté dans la perte de charge. Reprise, extraction et rejet sont dessinés sous le soufflage ; rendu à profondeur exacte. La vue se met en plein écran pour la tourner, la déplacer et zoomer, et un clic sur une pièce donne sa fiche (tronçon, nom, cotes)." },
+        texte: "CTA : un éditeur où l'on trace son profil vu de face, trait après trait, la longueur de chacun tapée en millimètres, puis la profondeur ; vue en trois dimensions cotée et planche de la CTA, et où l'on pose les quatre piquages sur les faces ; reprise en vert, soufflage en magenta, air neuf en bleu ; sur chaque piquage, transformation, piège à son puis réseau, au dessin comme au calcul. Sections : en circulaire puis rectangulaire, la section la plus compacte (l'option \"la plus plate admise\" est retirée), 1:3 au plus entre les côtés, assez haute pour les piquages ronds jusqu'au Ø355, et, une fois en rectangulaire, rectangulaire jusqu'au ventilateur. Dessin : le conduit principal est celui qui porte le plus de débit, les départs se rangent selon leur destination, un rectangulaire reste à plat. Les raccords viennent d'une bible paramétrique calée sur les normes (NF EN 1506 en circulaire, NF EN 1505 en rectangulaire), consultable sur la page bible.html : aucune pièce hors de ses cotes n'est dessinée. Les accessoires saisis sont dessinés : clapet coupe-feu, module de débit constant ou variable, silencieux, registre, batterie. Flexible de 1 m à chaque bouche, à la longueur réelle de sa courbe quand la bouche est plus basse, jusqu'à 2 m au plus, compté dans la perte de charge. Reprise, extraction et rejet sont dessinés sous le soufflage ; rendu à profondeur exacte. La vue se met en plein écran pour la tourner, la déplacer et zoomer, et un clic sur une pièce donne sa fiche (tronçon, nom, cotes). Pilotage IA : avec le bouton de l'en-tête, éteint par défaut, une session Claude ou Codex de ce poste lit le réseau affiché et le modifie, valeur par valeur." },
       { v: "v4", date: "2026-12-14", titre: "Tracé sur plan et synoptique 3D",
         texte: "Le synoptique est remplacé par le tracé sur fond de plan (PDF ou image), niveau par niveau : gaines à leur largeur, colonnes, bouches avec antenne tirée seule ; longueurs, coudes et passage direct des tés lus sur le tracé. Règle de sections circulaire puis rectangulaire plate. Vue 3D du réseau seul et planches A3 aux tronçons numérotés." },
       { v: "v3", date: "2026-12-13", titre: "Piquages à 45°",
@@ -1156,7 +1161,9 @@
   IA.brancherPage({
     cle: CLE, versionTrace: null,
     reseau: () => reseau, resultat: () => resultat,
-    installer: r => { remplacer(r); return 0; },
+    installer: r => { remplacer(r, true); return 0; },
+    bouton: $("bPilotage"),
+    surCommande: (nom, res) => { if (nom !== "gaines_lire" && res && res.ok) message(`Réseau ${nom === "gaines_restaurer" ? "restauré" : "modifié"} par la session IA. Ctrl+Z pour revenir.`); },
     pret: () => !!(resultat && reseau.troncons.length),
     affaire: affaireIA,
     note: () => note()

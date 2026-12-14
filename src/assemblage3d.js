@@ -555,11 +555,13 @@
         const g_ = g, T_ = dessin.tour, b = K.boite(dessin), P_ = dessin.profondeur;
         const tour = v => K.tourner(v, T_);
         ctx.t = liste[0].s.t.id; ctx.rs = liste[0].s.rs; ctx.noeuds = [id];
-        const paves = K.paves(dessin), grand = paves.reduce((m, p) => ((p.x1 - p.x0) * (p.z1 - p.z0) > (m.x1 - m.x0) * (m.z1 - m.z0) ? p : m), paves[0]);
-        for (const p of paves) {
-          if (!ctx.essai) ctx.pieces.push({ id: "caisson", valeurs: { l: (p.x1 - p.x0) * g_, p: P_ * g_, h: (p.z1 - p.z0) * g_ }, O: add(centre, K.monde(dessin, [(p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2], g_)),
-            X: tour([1, 0, 0]), Y: tour([0, 1, 0]), Z, t: null, rs: null, genre: "caisson", ports: [], nom: p === grand ? n.nom || id : null, noeuds: [id], echelle: 1 });
-        }
+        // le volume : un seul caisson, au profil tracé ; les cotes écrites restent les cotes réelles
+        const o0 = K.centre(dessin), ux = x => (x - o0[0]) * g_, uz = z => (z - o0[2]) * g_;
+        const profil = { paves: K.paves(dessin).map(p => ({ x0: ux(p.x0), x1: ux(p.x1), z0: uz(p.z0), z1: uz(p.z1) })),
+          faces: K.cotes(dessin).map(s => { const x = s.face[0] === "x"; return { face: s.face, plan: (x ? ux : uz)(s.plan), a0: (x ? uz : ux)(s.a0), a1: (x ? uz : ux)(s.a1) }; }) };
+        const cotees = K.aretesCotees(dessin).map(a => ({ texte: a.texte, n: a.n && tour(a.n), a: add(centre, K.monde(dessin, a.a, g_)), b: add(centre, K.monde(dessin, a.b, g_)), p: add(centre, K.monde(dessin, a.p, g_)) }));
+        if (!ctx.essai) ctx.pieces.push({ id: "caisson", valeurs: { l: (b.x1 - b.x0) * g_, p: P_ * g_, h: (b.z1 - b.z0) * g_, profil }, O: add(centre, K.monde(dessin, o0, g_)),
+          X: tour([1, 0, 0]), Y: tour([0, 1, 0]), Z, t: null, rs: null, genre: "caisson", ports: [], nom: n.nom || id, noeuds: [id], echelle: 1, cotees, dimensions: K.dimensions(dessin) });
         const dir = tour([(b.x1 - b.x0) * g_ / 2000, P_ * g_ / 2000, (b.z1 - b.z0) * g_ / 2000]).map(Math.abs);
         const departs_ = {};
         for (const f of liste) departs_[f.s.rs] = (f.jambes.find(j => j.len >= 0.9 || Math.abs(j.dir[2]) < 0.7) || f.jambes[0]).dir;

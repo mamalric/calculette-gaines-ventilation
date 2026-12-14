@@ -58,7 +58,22 @@
   "versions": [
    "2026-07-28",
    "2025-11-25"
-  ]
+  ],
+  "page": {
+   "outils": [
+    "gaines_lire",
+    "gaines_modifier",
+    "gaines_charger",
+    "gaines_restaurer"
+   ],
+   "adresse": "http://127.0.0.1:8874",
+   "origines": [
+    "https://mamalric.github.io",
+    "http://localhost:8774",
+    "http://127.0.0.1:8774"
+   ],
+   "activation": "bouton Pilotage IA de la page"
+  }
  },
  "outils": [
   {
@@ -412,8 +427,17 @@
           },
           "cta": {
            "type": "object",
-           "description": "CTA : profil (cases de 250 mm, \"i,k\", vues de face), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
+           "description": "CTA : contour (profil vu de face : sommets [x, z] en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien profil en cases de 250 mm, \"i,k\", reste lu), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
            "properties": {
+            "contour": {
+             "type": "array",
+             "items": {
+              "type": "array",
+              "items": {
+               "type": "number"
+              }
+             }
+            },
             "profil": {
              "type": "array",
              "items": {
@@ -823,15 +847,137 @@
   {
    "name": "gaines_lire",
    "title": "Lire le réseau de la page",
-   "description": "Rend le réseau affiché dans la page (celui que l'utilisateur a saisi) et le résumé de son calcul.",
+   "description": "Rend l'essentiel du réseau affiché dans la page (celui que l'utilisateur a saisi) : ventilateurs avec débits et pressions, locaux avec leur id et leur débit, tronçons avec section, vitesse et longueur, alertes. detail complet : le réseau entier et le résumé détaillé, lourd, à ne demander que pour le recopier.",
    "inputSchema": {
     "type": "object",
-    "properties": {},
+    "properties": {
+     "detail": {
+      "type": "string",
+      "enum": [
+       "essentiel",
+       "complet"
+      ],
+      "default": "essentiel"
+     }
+    },
     "additionalProperties": false
    },
    "lieu": "page",
    "annotations": {
     "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "gaines_modifier",
+   "title": "Modifier le réseau de la page",
+   "description": "Change seulement ce qui est demandé dans le réseau de la page, sans toucher au reste du tracé : à préférer à gaines_charger pour toute retouche. Nœuds et tronçons désignés par leur id, avec les seuls champs à changer (mêmes noms que dans gaines_charger ; null retire un champ, par exemple une section imposée). Réseau tracé : longueur, coudes90, coudes45 et branche deviennent des valeurs imposées (lonMan, coudesMan, brancheMan) et un nœud ajouté doit porter x et y. Tout ou rien. Rend la liste des modifications, le verdict et les alertes ; gaines_restaurer revient en arrière.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "noeuds": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "debit": {
+         "type": "number"
+        },
+        "nom": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "troncons": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "d": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "l": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "h": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "longueur": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "parametres": {
+      "type": "object"
+     },
+     "projet": {
+      "type": "string"
+     },
+     "ajouter": {
+      "type": "object",
+      "properties": {
+       "noeuds": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       },
+       "troncons": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "supprimer": {
+      "type": "object",
+      "properties": {
+       "noeuds": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "troncons": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   },
+   "lieu": "page",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
     "idempotentHint": true,
     "openWorldHint": false
    }
@@ -1146,8 +1292,17 @@
           },
           "cta": {
            "type": "object",
-           "description": "CTA : profil (cases de 250 mm, \"i,k\", vues de face), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
+           "description": "CTA : contour (profil vu de face : sommets [x, z] en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien profil en cases de 250 mm, \"i,k\", reste lu), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
            "properties": {
+            "contour": {
+             "type": "array",
+             "items": {
+              "type": "array",
+              "items": {
+               "type": "number"
+              }
+             }
+            },
             "profil": {
              "type": "array",
              "items": {

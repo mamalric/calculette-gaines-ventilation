@@ -395,11 +395,26 @@
       cotes: p => [["longueur", p.l], ["largeur", p.p], ["hauteur", p.h]],
       ports: () => [],
       dessiner: (m, p) => {
+        if (p.profil) return prisme(m, p);
         P.pave(m, pt(0), X, Y, Z, M(p.l), M(p.p), M(p.h), m.piece("#7b868d", { clair: 0.1 }));
         P.pave(m, pt(0, 0, -p.h / 2 - 50), X, Y, Z, M(p.l * 0.96), M(p.p * 0.96), M(100), m.piece("#4d545a"));
         const n = Math.max(2, Math.min(4, Math.round(p.l / 600)));
         for (let i = 0; i < n; i++) for (const s of [-1, 1]) P.pave(m, pt(p.l * ((i + 0.5) / n - 0.5), s * p.p / 2), X, Y, Z, M(p.l / n * 0.82), M(25), M(p.h * 0.72), m.piece("#8e999f", { clair: 0.15 })); } }
   ];
+
+  /* Caisson au profil tracé (CTA dessinée, src/cta.js) : les deux profils en pavés, les autres faces sur la
+     profondeur, et un socle sous les faces les plus basses. Cotes en mm autour du centre de l'encombrement. */
+  function prisme(m, p) {
+    const corps = m.piece("#7b868d", { clair: 0.1 }), y = p.p / 2;
+    const quad = (n, a, b, c, d) => { m.tri(a, b, c, n, n, n, corps); m.tri(a, c, d, n, n, n, corps); };
+    for (const s of [-1, 1]) for (const q of p.profil.paves) quad([0, s, 0], pt(q.x0, s * y, q.z0), pt(q.x1, s * y, q.z0), pt(q.x1, s * y, q.z1), pt(q.x0, s * y, q.z1));
+    for (const f of p.profil.faces) {
+      const x = f.face[0] === "x", sens = f.face[1] === "+" ? 1 : -1, point = (a, yy) => (x ? pt(f.plan, yy, a) : pt(a, yy, f.plan));
+      quad(x ? [sens, 0, 0] : [0, 0, sens], point(f.a0, -y), point(f.a1, -y), point(f.a1, y), point(f.a0, y));
+    }
+    const dessous = p.profil.faces.filter(f => f.face === "z-"), bas = Math.min(...dessous.map(f => f.plan)), socle = m.piece("#4d545a");
+    for (const f of dessous) if (f.plan === bas) P.pave(m, pt((f.a0 + f.a1) / 2, 0, bas - 50), X, Y, Z, M((f.a1 - f.a0) * 0.96), M(p.p * 0.96), M(100), socle);
+  }
 
   /* ------------------------------------------------------------------ calculs partagés */
   // Courbe du flexible vers une bouche plus basse de "chute" mètres : longueur développée et portée horizontale

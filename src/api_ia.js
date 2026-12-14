@@ -94,7 +94,7 @@
               pvmc2: { type: "number", description: "Ventilateur vmc : dépression choisie au débit minimal, Pa. Contrôlée contre l'inégalité (2) du § B.3.4." },
               composants: { type: "array", description: "Ventilateur : composants internes { nom, cote (soufflage ou extraction), pa }. Absent : valeurs par défaut du tableau 11 du FD CEN/TR 16798-4.", items: { type: "object", properties: { nom: { type: "string" }, cote: { type: "string", enum: ["soufflage", "extraction"] }, pa: { type: "number" } } } },
               rendement: { type: "number", description: "Ventilateur : rendement global." },
-              cta: { type: "object", description: "CTA : profil (cases de 250 mm, \"i,k\", vues de face), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.", properties: { profil: { type: "array", items: { type: "string" } }, profondeur: { type: "number" }, tour: { type: "number", enum: [0, 90, 180, 270] }, branches: { type: "object", additionalProperties: { type: "object", properties: { face: { type: "string", enum: ["x+", "x-", "y+", "y-", "z+", "z-"] }, pos: { type: "array", items: { type: "number" } }, forme: { type: "string", enum: ["circulaire", "rectangulaire"] }, d: { type: "number" }, l: { type: "number" }, h: { type: "number" }, piegeL: { type: "number" }, piegePa: { type: "number" } } } } } },
+              cta: { type: "object", description: "CTA : contour (profil vu de face : sommets [x, z] en mm, côtés horizontaux ou verticaux, sans croisement ; l'ancien profil en cases de 250 mm, \"i,k\", reste lu), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.", properties: { contour: { type: "array", items: { type: "array", items: { type: "number" } } }, profil: { type: "array", items: { type: "string" } }, profondeur: { type: "number" }, tour: { type: "number", enum: [0, 90, 180, 270] }, branches: { type: "object", additionalProperties: { type: "object", properties: { face: { type: "string", enum: ["x+", "x-", "y+", "y-", "z+", "z-"] }, pos: { type: "array", items: { type: "number" } }, forme: { type: "string", enum: ["circulaire", "rectangulaire"] }, d: { type: "number" }, l: { type: "number" }, h: { type: "number" }, piegeL: { type: "number" }, piegePa: { type: "number" } } } } } },
               debit: { type: "number", description: "Bouche : débit en m3/h (VMC : débit maximal de la bouche). Prise d'air neuf ou rejet : facultatif (par défaut le débit du côté du ventilateur)." },
               debitMin: { type: "number", description: "Bouche de VMC bi-débit : débit minimal en m3/h. Absent : débit unique." },
               temporisee: { type: "boolean", description: "Bouche de VMC dont le débit de pointe est temporisé (20 à 30 min) : entre dans le foisonnement de sa colonne (NF DTU 68.3 P1-1-1 § 5.1.8)." },
@@ -161,6 +161,7 @@
       if (n.type === "source") {
         if (!n.appareil) { n.appareil = "cta"; ajouts.push(`${n.id}.appareil = cta (défaut)`); }
         verif(n.appareil, ENUM_APPAREIL, `noeuds[${n.id}].appareil`);
+        if (n.cta && n.cta.contour != null) { const K = charge("./cta.js", "CTA"), e = K && K.controler(n.cta.contour); if (e) erreurs.push(`noeuds[${n.id}].cta.${e}`); }
         if (!Array.isArray(n.composants)) { n.composants = composantsDefaut(n.appareil, p.niveauComposants); ajouts.push(`${n.id}.composants : valeurs du FD CEN/TR 16798-4 tableau 11 (${n.composants.map(c => c.nom + " " + c.pa + " Pa").join(", ") || "aucun"})`); }
         if (!n.nom) n.nom = n.id;
         if (n.appareil === "vmc") {
@@ -391,7 +392,17 @@
   }
   function outilsPage() {
     return [
-      { name: "gaines_lire", title: "Lire le réseau de la page", lieu: "page", lecture: true, description: "Rend le réseau affiché dans la page (celui que l'utilisateur a saisi) et le résumé de son calcul.", inputSchema: sansEntree },
+      { name: "gaines_lire", title: "Lire le réseau de la page", lieu: "page", lecture: true,
+        description: "Rend l'essentiel du réseau affiché dans la page (celui que l'utilisateur a saisi) : ventilateurs avec débits et pressions, locaux avec leur id et leur débit, tronçons avec section, vitesse et longueur, alertes. detail complet : le réseau entier et le résumé détaillé, lourd, à ne demander que pour le recopier.",
+        inputSchema: { type: "object", properties: { detail: { type: "string", enum: ["essentiel", "complet"], default: "essentiel" } }, additionalProperties: false } },
+      { name: "gaines_modifier", title: "Modifier le réseau de la page", lieu: "page", lecture: false,
+        description: "Change seulement ce qui est demandé dans le réseau de la page, sans toucher au reste du tracé : à préférer à gaines_charger pour toute retouche. Nœuds et tronçons désignés par leur id, avec les seuls champs à changer (mêmes noms que dans gaines_charger ; null retire un champ, par exemple une section imposée). Réseau tracé : longueur, coudes90, coudes45 et branche deviennent des valeurs imposées (lonMan, coudesMan, brancheMan) et un nœud ajouté doit porter x et y. Tout ou rien. Rend la liste des modifications, le verdict et les alertes ; gaines_restaurer revient en arrière.",
+        inputSchema: { type: "object", additionalProperties: false, properties: {
+          noeuds: { type: "array", items: { type: "object", required: ["id"], properties: { id: { type: "string" }, debit: { type: "number" }, nom: { type: "string" } } } },
+          troncons: { type: "array", items: { type: "object", required: ["id"], properties: { id: { type: "string" }, d: { type: ["number", "null"] }, l: { type: ["number", "null"] }, h: { type: ["number", "null"] }, longueur: { type: "number" } } } },
+          parametres: { type: "object" }, projet: { type: "string" },
+          ajouter: { type: "object", properties: { noeuds: { type: "array", items: { type: "object" } }, troncons: { type: "array", items: { type: "object" } } } },
+          supprimer: { type: "object", properties: { noeuds: { type: "array", items: { type: "string" } }, troncons: { type: "array", items: { type: "string" } } } } } } },
       { name: "gaines_charger", title: "Charger un réseau dans la page", lieu: "page", lecture: false,
         description: "Remplace le réseau de la page par celui donné, le place sur le plan s'il n'est pas tracé (plan = 1), recalcule et rend le résumé. Le réseau remplacé reste récupérable par gaines_restaurer.",
         inputSchema: { type: "object", required: ["reseau"], properties: { reseau: schema() } } },
@@ -404,6 +415,10 @@
     ];
   }
   const publie = C.publie;   // forme publiée (b27-outil.json, tools/list), sans executer
+  /* Pont entre le serveur MCP et la page ouverte (bouton "Pilotage IA") : port local propre à cette
+     calculette, pages admises et outils de la page qu'une session peut appeler. */
+  const PONT = { port: 8874, origines: ["https://mamalric.github.io", "http://localhost:8774", "http://127.0.0.1:8774"],
+    outils: ["gaines_lire", "gaines_modifier", "gaines_charger", "gaines_restaurer"], ouvrir: "http://localhost:8774/index.html, lancée par start.bat" };
   function description() {
     return {
       convention: CONVENTION, ...OUTIL,
@@ -416,17 +431,62 @@
         { fichier: "src/donnees.js", global: "DONNEES_GV", node: "require('./src/donnees.js')", role: "valeurs relevées dans les textes, avec leurs sources" },
         { fichier: "src/singularites.js", global: "SINGULARITES_GV", node: "require('./src/singularites.js')", role: "coefficients ζ de l'annexe A du NF DTU 68.3 P1-1-1" }
       ],
-      mcp: { transport: "stdio", commande: "node src/mcp_serveur.js", versions: ["2026-07-28", "2025-11-25"] },
+      mcp: { transport: "stdio", commande: "node src/mcp_serveur.js", versions: ["2026-07-28", "2025-11-25"],
+        page: { outils: PONT.outils, adresse: `http://127.0.0.1:${PONT.port}`, origines: PONT.origines, activation: "bouton Pilotage IA de la page" } },
       outils: [...outils().map(publie), ...outilsPage().map(publie)]
+    };
+  }
+
+  /* ------------------------------------------------------------------ lecture courte et retouches */
+  // l'essentiel pour parler du réseau et désigner ce qu'on change : une ligne par tronçon
+  function essentiel(r, s) {
+    const niveaux = ((r.parametres || {}).etages || []).map(e => e.nom);
+    const res = s || { troncons: [], bouches: [], ventilateurs: [], alertes: [] };
+    const tr = Object.fromEntries(res.troncons.map(t => [t.id, t]));
+    const q = Object.fromEntries(res.bouches.map(b => [b.id, b]));
+    const p = r.parametres || {};
+    return {
+      projet: r.projet, trace_sur_plan: !!r.plan,
+      niveaux: niveaux.map((nom, etage) => ({ etage, nom })),
+      reglages: { usage: p.usage, critere: p.critere, ambiance: p.ambiance, forme: p.forme },
+      conforme: res.conforme, verdict: res.verdict,
+      ventilateurs: res.ventilateurs.map(v => ({ id: v.id, nom: v.nom, cote: v.cote, q_m3h: v.q_m3h, p_totale_pa: v.p_totale_pa })),
+      locaux: r.noeuds.filter(n => n.type === "groupe").map(n => ({ id: n.id, nom: n.nom || n.id, reseau: q[n.id] && q[n.id].reseau, niveau: niveaux[n.etage || 0], debit_m3h: q[n.id] ? q[n.id].q_m3h : n.debit, ...(n.debit == null ? {} : { saisi: n.debit }), ...(n.nombre > 1 ? { nombre: n.nombre } : {}) })),
+      troncons: r.troncons.map(t => { const x = tr[t.id] || {}; return `${t.id} : ${t.de} > ${t.vers}, ${x.reseau || t.reseau || "?"}, ${x.section || "sans section"}${t.d || t.l ? " (imposée)" : ""}, ${x.v_ms ?? "?"} m/s, ${t.longueur} m`; }),
+      alertes: res.alertes.map(a => `${a.niveau} : ${a.texte}`),
+      pour_le_reste: "gaines_lire avec detail complet : réseau entier et détail du calcul."
+    };
+  }
+  const num = x => x != null && x !== "" && isFinite(Number(x));
+  function reglesModification() {
+    const s = schema().properties, parametres = { ...s.parametres.properties };
+    for (const k of Object.keys(A.PARAMETRES_DEFAUT)) if (!parametres[k]) parametres[k] = {};
+    return {
+      listes: { noeuds: s.noeuds.items.properties, troncons: s.troncons.items.properties },
+      objets: { parametres }, simples: { projet: s.projet },
+      // réseau tracé : longueurs, coudes et tés se mesurent sur le plan ; une valeur donnée les impose
+      traduire: (r, liste, t, c) => {
+        if (liste !== "troncons" || !r.plan) return c;
+        const x = { ...c };
+        if (x.longueur !== undefined) { x.lonMan = x.longueur; delete x.longueur; }
+        if (x.branche !== undefined) { x.brancheMan = x.branche; delete x.branche; }
+        if (x.coudes90 !== undefined || x.coudes45 !== undefined) {
+          x.coudesMan = { c90: x.coudes90 !== undefined ? x.coudes90 || 0 : t.coudes90 || 0, c45: x.coudes45 !== undefined ? x.coudes45 || 0 : t.coudes45 || 0 };
+          delete x.coudes90; delete x.coudes45;
+        }
+        return x;
+      },
+      // sans x ni y sur un réseau tracé, la page redisposerait tout le dessin
+      verifier: (r, ajoutes) => !r.plan ? [] : r.noeuds.filter(n => (ajoutes.noeuds || []).includes(n.id) && !(num(n.x) && num(n.y))).map(n => `${n.id} : réseau tracé, donner x et y (mètres sur le plan) au nœud ajouté.`)
     };
   }
 
   /* ------------------------------------------------------------------ dans la page
      Actions de la page (lire, charger, restaurer, note), window.B27 et WebMCP : partie commune
      (src/pilotage_ia.js). La page fournit reseau(), resultat(), installer(r, disposer), pret(),
-     affaire(champs), note(), cle et versionTrace. */
+     affaire(champs), note(), cle, versionTrace et, pour le pont, bouton et surCommande. */
   function actionsPage(page) {
-    return C.actionsPage({ page, completer, resumer: resume, cle: "reseau",
+    return C.actionsPage({ page, completer, resumer: resume, cle: "reseau", essentiel, modification: reglesModification(),
       messages: {
         coudes: n => `${n} angle${n > 1 ? "s" : ""} de tracé ajouté${n > 1 ? "s" : ""} au tracé : tronçon${n > 1 ? "s" : ""} de longueur nulle, sans coude compté ni effet sur le calcul.`,
         noteVide: () => ["Rien à mettre dans la note : chargez d'abord un réseau relié à un ventilateur."]
@@ -436,13 +496,14 @@
     return C.brancherPage({
       outil: OUTIL, prefixe: "gaines_", cle: "reseau", decrire: description,
       outils: outils(), outilsPage: outilsPage(), actions: actionsPage(page),
+      pont: page.bouton ? { port: PONT.port, outils: PONT.outils, bouton: page.bouton, surCommande: page.surCommande } : null,
       aide: `Calculette pilotable : B27.outils() liste les outils, B27.appeler(nom, entree) en lance un ; raccourcis B27.exemple() ou B27.exemple("vmc"), B27.calculer(reseau), B27.charger(reseau), B27.lire(), B27.note(). Description complète : B27.decrire() ou ${OUTIL.url}b27-outil.json.`,
       raccourcis: { catalogue, exemple, calculer: reseau => calculer(reseau).resume }
     });
   }
 
   const API = { CONVENTION, OUTIL, schema, completer, resume, calculer, exemple, catalogue, composantsDefaut, debitReglementaire, formulaireDebit,
-    outils, outilsPage, publie, description, actionsPage, brancherPage };
+    outils, outilsPage, publie, description, actionsPage, brancherPage, essentiel, PONT };
   if (enNode) module.exports = API;
   else racine.B27_IA = API;
 })(typeof window !== "undefined" ? window : this);

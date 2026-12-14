@@ -28,7 +28,7 @@
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
 <link rel="describedby" type="application/json" href="b27-outil.json">
 <link rel="stylesheet" href="src/style.css?v=1">
-<link rel="stylesheet" href="src/gaines.css?v=6">
+<link rel="stylesheet" href="src/gaines.css?v=7">
 <script>try{var t=localStorage.getItem('calculette_gv_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -45,6 +45,7 @@
     <button type="button" class="btn sec" id="bEnregistrer" data-ico="telecharger" title="Enregistrer le réseau dans un fichier .json">Enregistrer</button>
     <button type="button" class="btn sec" id="btnSynthese" data-ico="copier" title="Synthèse en texte, à coller dans un mail ou une note">Synthèse</button>
     <button type="button" class="btn sec" id="bNote" data-ico="imprimante" title="Ouvrir la note de calcul à la charte B27, à enregistrer en PDF">Note de calcul</button>
+    <button type="button" class="btn sec" id="bPilotage" hidden></button>
     <input type="file" id="fichier" accept=".json,application/json" hidden>
     <button type="button" class="bouton-icone" id="btnTheme" aria-label="Changer de thème"></button>
     <button type="button" class="bouton-icone" id="btnApropos" data-ico="engrenage" aria-label="À propos et sources" title="À propos de l'outil"></button>
@@ -318,7 +319,7 @@
 
 <footer class="pied">
   <div>Outil d'aide au dimensionnement à usage professionnel, qui ne remplace pas le jugement de l'ingénieur. Le NF DTU 68.3 P1-1-1 vise les installations de ventilation des bâtiments d'habitation ; ailleurs, sa méthode est reprise hors de son domaine. Le désenfumage relève d'un autre outil. Méthode et sources : rouage en haut à droite.</div>
-  <div class="noprint">Tout le calcul se fait dans le navigateur : rien n'est envoyé ni conservé ailleurs, hormis le dernier réseau, ses fonds de plan et les préférences d'affichage, gardés dans ce navigateur.</div>
+  <div class="noprint">Tout le calcul se fait dans le navigateur : rien n'est envoyé ni conservé ailleurs, hormis le dernier réseau, ses fonds de plan et les préférences d'affichage, gardés dans ce navigateur. Exception : avec le bouton Pilotage IA activé, la session IA de ce poste lit le réseau saisi et peut le modifier.</div>
   <div class="noprint">Pilotable par une IA (calcul, contrôle et note) : <a href="llms.txt">llms.txt</a>.</div>
 </footer>
 
@@ -326,21 +327,21 @@
 <script src="src/donnees.js?v=1"></script>
 <script src="src/singularites.js?v=3"></script>
 <script src="src/pieces3d.js?v=4"></script>
-<script src="src/catalogue.js?v=4"></script>
+<script src="src/catalogue.js?v=5"></script>
 <script src="src/aeraulique.js?v=11"></script>
 <script src="src/trace.js?v=1"></script>
-<script src="src/pilotage_ia.js?v=1"></script>
-<script src="src/api_ia.js?v=11"></script>
+<script src="src/pilotage_ia.js?v=3"></script>
+<script src="src/api_ia.js?v=14"></script>
 <script src="src/rendu3d.js?v=1"></script>
-<script src="src/cta.js?v=2"></script>
-<script src="src/assemblage3d.js?v=8"></script>
-<script src="src/vue3d.js?v=7"></script>
+<script src="src/cta.js?v=3"></script>
+<script src="src/assemblage3d.js?v=9"></script>
+<script src="src/vue3d.js?v=8"></script>
 <script src="src/fonds.js?v=1"></script>
 <script src="src/traceur.js?v=1"></script>
 <script src="src/charte_b27.js?v=1"></script>
 <script src="src/note_b27.js?v=1"></script>
-<script src="src/visionneuse3d.js?v=1"></script>
-<script src="src/editeur_cta.js?v=2"></script>
-<script src="src/gaines.js?v=12"></script>
+<script src="src/visionneuse3d.js?v=2"></script>
+<script src="src/editeur_cta.js?v=3"></script>
+<script src="src/gaines.js?v=14"></script>
 </body>
 </html>
