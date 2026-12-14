@@ -39,6 +39,13 @@ table.res td.d,table.res th.d{text-align:right;font-variant-numeric:tabular-nums
 #plan .ame{fill:none;stroke:#fff;stroke-linejoin:round}
 #plan .masque{fill:#fff;stroke:none}
 #plan .arete{fill:none;stroke-linecap:round}
+#plan .arete.cache{stroke-linecap:butt}
+#plan .plein{stroke:none}
+#plan .repere{font-weight:700}
+#plan .traversee{fill:none;stroke-linejoin:miter}
+#plan .alerte-point{stroke:none;fill-opacity:.22}
+#plan .alerte-point.haute{fill:#d33}
+#plan .alerte-point.moyenne{fill:#e0a100}
 #plan .halo-piece{fill:var(--primaire);fill-opacity:.35;stroke:var(--primaire);stroke-opacity:.35}
 #plan .alerte-piece{stroke:none;fill-opacity:.22}
 #plan .alerte-piece.haute{fill:#d33}

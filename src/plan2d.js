@@ -1,12 +1,14 @@
 /* Calculette Gaines de ventilation : la vue en plan des pièces posées. Les mêmes pièces que la 3D, vues de
    dessus et dessinées au trait : arêtes et contours, lignes cachées retirées, axe en trait mixte des conduits
-   circulaires. Rien n'est redessiné à part : le plan ne peut pas diverger de la 3D. Coordonnées rendues en
-   mètres, dans le repère du plan (x vers la droite, y vers le bas). */
+   circulaires. Les terminaux, les organes et les emboîtements suivent les conventions de src/symboles.js,
+   posées sur la pièce : le plan ne peut pas diverger de la 3D. Coordonnées rendues en mètres, dans le repère
+   du plan (x vers la droite, y vers le bas). */
 (function (racine) {
   "use strict";
   const enNode = typeof module === "object" && module.exports;
   const V = enNode ? require("./vue3d.js") : racine.VUE3D;
   const R3D = enNode ? require("./rendu3d.js") : racine.RENDU3D;
+  const SY = enNode ? require("./symboles.js") : racine.SYMBOLES;
 
   const PIXELS = 3e6, MAXI = 90;   // finesse du relevé des lignes cachées : points au mètre
   const EPS = 0.015;               // m : en deçà, deux surfaces sont à la même hauteur
@@ -117,7 +119,7 @@
     });
   }
 
-  /* Le niveau "etage" vu de dessus. Rend { pieces, couverts, propres, sources, bouches, toucher } ; null s'il n'y
+  /* Le niveau "etage" vu de dessus. Rend { pieces, couverts, propres, sources, bouches, grilles, textes, toucher } ; null s'il n'y
      a rien. couverts : les tronçons dessinés ; propres : ceux qui ont leurs pièces à eux (les autres, de même
      section à la suite, sont réunis à la pièce d'un voisin, citée dans sa liste "lies"). */
   function plan(reseau, resultat, etage) {
@@ -172,22 +174,53 @@
       }
     };
 
+    // la pièce raccordée à un port : celle qui a un port au même point
+    const ou = p => p.map(c => Math.round(c * 100)).join(), joints = new Map();
+    posees.forEach(q => { for (const p of q.ports || []) { const k = ou(p.p); if (!joints.has(k)) joints.set(k, []); joints.get(k).push(q); } });
+    const voisin = (q, port) => (joints.get(ou(port.p)) || []).find(x => x !== q) || null;
+    const symboles = posees.map((q, i) => {
+      let z = -Infinity;
+      for (const t of tris[i]) for (let j = 0; j < 3; j++) z = Math.max(z, v[9 * t + 3 * j + 2]);
+      return SY.de(q, z, voisin);
+    });
+    // sous un clapet vu de dessus, les cadres des conduits de la même colonne ne s'ajoutent pas aux siens
+    const couvre = new Map();
+    posees.forEach((q, i) => {
+      const e = symboles[i] && symboles[i].emprise;
+      if (!e) return;
+      const o = e.r.pt(0, 0), [ux, uy] = e.r.u;
+      const dedans = p => Math.abs((p[0] - o[0]) * ux + (p[1] - o[1]) * uy) <= e.a + 0.01 && Math.abs((p[1] - o[1]) * ux - (p[0] - o[0]) * uy) <= e.b + 0.01;
+      for (const port of q.ports) { const x = voisin(q, port); if (x) couvre.set(x, dedans); }
+    });
+
     // arêtes de toutes les pièces ; deux arêtes superposées vues de dessus n'en font qu'une, la plus haute
     const vues = new Map(), arrondi = p => Math.round(p[0] * 500) + "," + Math.round(p[1] * 500);
     posees.forEach((q, i) => {
-      const vives = aretes(v, tris[i]);
+      if (symboles[i] && symboles[i].remplace) return;
+      // la collerette d'un conduit rond n'est pas une arête du plan
+      const vives = aretes(v, tris[i].filter(t => m.pieces[m.p[t]].joint !== "rond")), cache = couvre.get(q);
       for (const [a, b] of q.id === "flexible" ? sansPlis(q, vives) : vives) {
+        if (cache && cache(a) && cache(b)) continue;
         const ka = arrondi(a), kb = arrondi(b), k = ka < kb ? ka + "|" + kb : kb + "|" + ka, deja = vues.get(k);
         if (!deja || a[2] + b[2] > deja.z) vues.set(k, { i, a, b, z: a[2] + b[2] });
       }
     });
-    const pieces = posees.map(q => ({ id: q.id, t: q.t, rs: q.rs, genre: q.genre || null, noeuds: q.noeuds || [], lies: q.lies || [], plein: "", traits: [], axe: [] }));
+    const pieces = posees.map(q => ({ id: q.id, t: q.t, rs: q.rs, genre: q.genre || null, noeuds: q.noeuds || [], lies: q.lies || [], plein: "", traits: [], axe: [], caches: [], pleins: "", grain: "" }));
     for (const e of vues.values()) tracer(pieces[e.i].traits, e.a, e.b, libre);
+    const textes = [];
     posees.forEach((q, i) => {
-      for (const [a, b] of axe(q)) tracer(pieces[i].axe, a, b, (x, y, z) => axeLibre(i, x, y, z));
-      pieces[i].plein = emprise(q.id, v, m.n, tris[i]);
-      pieces[i].traits = pieces[i].traits.join("");
-      pieces[i].axe = pieces[i].axe.join("");
+      const s = symboles[i], piece = pieces[i];
+      for (const [a, b] of axe(q)) tracer(piece.axe, a, b, (x, y, z) => axeLibre(i, x, y, z));
+      if (s) {
+        // les traits d'un symbole se cachent comme des arêtes : un conduit qui passe au-dessus les coupe
+        for (const [liste, chemin] of [[s.traits, piece.traits], [s.caches, piece.caches], [s.axe, piece.axe]])
+          for (const l of liste || []) for (let j = 1; j < l.length; j++) tracer(chemin, l[j - 1], l[j], libre);
+        piece.pleins = (s.pleins || []).join("");
+        piece.grain = s.grain || "";
+        if (s.texte) textes.push({ ...s.texte, rs: q.rs, t: q.t });
+      }
+      piece.plein = s && s.contour ? s.contour : emprise(q.id, v, m.n, tris[i]);
+      for (const k of ["traits", "axe", "caches"]) piece[k] = piece[k].join("");
     });
 
     // emprise des ventilateurs, pour les saisir sur tout leur volume
@@ -203,9 +236,18 @@
       }
     });
 
-    // la bouche posée en bout d'antenne : là où son symbole se met
-    const bouches = {}, groupes = new Set(reseau.noeuds.filter(n => n.type === "groupe").map(n => n.id));
-    for (const q of posees) if (q.id === "bouche_plenum") for (const id of q.noeuds || []) if (groupes.has(id)) bouches[id] = { x: q.O[0], y: -q.O[1] };
+    // les bouches et les grilles dessinées : où poser leur débit ou leur nom
+    const bouches = {}, grilles = {}, groupes = new Set(reseau.noeuds.filter(n => n.type === "groupe").map(n => n.id));
+    // une antenne très courte est réunie au tronçon d'avant : la bouche se retrouve alors par ses tronçons
+    const bouts = new Map();
+    for (const t of reseau.troncons) for (const id of [t.de, t.vers]) if (groupes.has(id)) bouts.set(t.id, id);
+    posees.forEach((q, i) => {
+      const s = symboles[i];
+      if (!s || (!s.bouche && !s.grille)) return;
+      const direct = (q.noeuds || []).filter(id => groupes.has(id));
+      const ids = direct.length ? direct : [q.t, ...(q.lies || [])].map(t => bouts.get(t)).filter(Boolean);
+      for (const id of ids) { if (s.bouche) bouches[id] = s.bouche; if (s.grille) grilles[id] = s.grille; }
+    });
 
     // tronçon de la pièce vue sous le point (x, y), à "tol" mètres près
     const toucher = (x, y, tol) => {
@@ -220,7 +262,7 @@
       return null;
     };
     const propres = new Set(posees.map(q => q.t).filter(Boolean));
-    return { pieces, couverts: new Set([...propres, ...posees.flatMap(q => q.lies || [])]), propres, sources, bouches, toucher };
+    return { pieces, couverts: new Set([...propres, ...posees.flatMap(q => q.lies || [])]), propres, sources, bouches, grilles, textes, toucher };
   }
 
   const API = { plan, aretes, axe };

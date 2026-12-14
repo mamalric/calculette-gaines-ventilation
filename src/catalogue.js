@@ -110,7 +110,7 @@
 
   // Extrémité d'une pièce : bride pour le rectangulaire, jonc pour le circulaire
   function bout(m, pos, dir, s) {
-    const piece = m.piece(JOINT);
+    const piece = m.piece(JOINT, { joint: s.rond ? "rond" : "bride" });
     if (s.rond) P.droit(m, add(pos, dir, -0.008), pos, P.gonfle(s, 0.004), piece, { fond0: false });
     else P.droit(m, add(pos, dir, -0.012), pos, P.gonfle(s, 0.018), piece, { fond0: true, fond1: true, cote: Math.abs(dir[2]) > 0.9 ? Y : unit(P.cross(dir, Z)) });
   }
@@ -530,7 +530,7 @@
     return x;
   }
 
-  const API = { PIECES, piece, construire, defauts, courbeFlexible, flexiblePendu, DIAMETRES, COTES_RECT, RECT, T4, T5, NIVEAUX };
+  const API = { PIECES, piece, construire, defauts, emboitement, courbeFlexible, flexiblePendu, DIAMETRES, COTES_RECT, RECT, T4, T5, NIVEAUX };
   if (enNode) module.exports = API;
   else racine.CATALOGUE = API;
 })(typeof window !== "undefined" ? window : this);

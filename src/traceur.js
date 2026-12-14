@@ -424,14 +424,24 @@
         const op = q.rs && q.rs !== actif && this.outil !== "selection" ? 0.45 : 1;
         const cle = couleur + "|" + op;
         let g = groupes.get(cle);
-        if (!g) groupes.set(cle, g = { couleur, op, traits: [], axes: [] });
-        g.traits.push(q.traits); g.axes.push(q.axe);
+        if (!g) groupes.set(cle, g = { couleur, op, traits: [], axes: [], caches: [], pleins: [], grain: [] });
+        g.traits.push(q.traits); g.axes.push(q.axe); g.caches.push(q.caches); g.pleins.push(q.pleins); g.grain.push(q.grain);
       }
       const s = [`<path d="${fonds.join("")}" class="masque"/>`, ...marques];
       for (const g of groupes.values()) {
         s.push(`<path d="${g.traits.join("")}" class="arete" stroke="${g.couleur}" stroke-width="${f(1.1 * px)}" opacity="${g.op}"/>`);
         const axes = g.axes.join("");
         if (axes && this.vue.w < 60) s.push(`<path d="${axes}" class="arete" stroke="${g.couleur}" stroke-width="${f(0.8 * px)}" stroke-dasharray="${f(10 * px)} ${f(3 * px)} ${f(2 * px)} ${f(3 * px)}" opacity="${g.op}"/>`);
+        const caches = g.caches.join(""), pleins = g.pleins.join(""), grain = g.grain.join("");
+        if (caches && this.vue.w < 60) s.push(`<path d="${caches}" class="arete cache" stroke="${g.couleur}" stroke-width="${f(0.9 * px)}" stroke-dasharray="${f(4 * px)} ${f(3 * px)}" opacity="${g.op}"/>`);
+        if (grain && this.vue.w < 25) s.push(`<path d="${grain}" fill="${g.couleur}" opacity="${g.op * 0.5}"/>`);
+        if (pleins) s.push(`<path d="${pleins}" class="plein" fill="${g.couleur}" opacity="${g.op}"/>`);
+      }
+      // les repères des organes ("MR"), à côté de leur conduit
+      if (this.vue.w < 45) for (const t of plan.textes) {
+        const taille = 10.5 * px, loin = t.ecart + 3 * px + taille * 0.4;
+        const x = t.x + t.nx * loin, y = t.y + t.ny * loin;
+        s.push(`<text transform="translate(${f(x)} ${f(y)}) rotate(${t.angle})" y="${f(taille * 0.35)}" class="repere" font-size="${f(taille)}" fill="${V.COULEURS[t.rs] || "#4a5258"}" text-anchor="middle">${t.texte}</text>`);
       }
       return s;
     }
@@ -460,22 +470,17 @@
         // la colonne dessinée en pièces se passe du rond : restent ses flèches de traversée
         const enPieces = plan && r.troncons.some(t => plan.couverts.has(t.id) && (c.ids.includes(t.id) || c.noeuds.includes(t.de) || c.noeuds.includes(t.vers)));
         if (!enPieces) s.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(R)}" class="colonne${choisi ? " choisi" : ""}" stroke="${coul}" stroke-width="${f((choisi ? 3 : 1.6) * px)}"/>`);
-        const ux = 0.5, uy = -0.866, L = R * 1.9;
-        const bout = (info, sens) => {
-          const ex = x + ux * L * sens, ey = y + uy * L * sens;
-          s.push(`<line x1="${f(x)}" y1="${f(y)}" x2="${f(ex)}" y2="${f(ey)}" stroke="${coul}" stroke-width="${f(1.4 * px)}"/>`);
-          // pointe si l'air part vers ce côté, empenne s'il en vient ; toutes deux dans le sens de l'air
-          const dir = info.sortant ? sens : -sens, dx = ux * dir, dy = uy * dir, a = 4.5 * px + R * 0.25;
-          const tete = info.sortant ? { x: ex, y: ey } : { x: x + ux * L * 0.72 * sens, y: y + uy * L * 0.72 * sens };
-          if (info.sortant) s.push(`<path d="M${f(tete.x)} ${f(tete.y)}L${f(tete.x - dx * a - dy * a * 0.45)} ${f(tete.y - dy * a + dx * a * 0.45)}L${f(tete.x - dx * a + dy * a * 0.45)} ${f(tete.y - dy * a - dx * a * 0.45)}Z" fill="${coul}"/>`);
-          else for (const k of [0, 0.45]) {
-            const tx = ex - dx * 0 + dx * a * k, ty = ey + dy * a * k;
-            s.push(`<path d="M${f(tx - dx * a * 0.6 - dy * a * 0.5)} ${f(ty - dy * a * 0.6 + dx * a * 0.5)}L${f(tx)} ${f(ty)}L${f(tx - dx * a * 0.6 + dy * a * 0.5)} ${f(ty - dy * a * 0.6 - dx * a * 0.5)}" fill="none" stroke="${coul}" stroke-width="${f(1.1 * px)}"/>`);
-          }
-          if (this.vue.w < 45) s.push(`<text x="${f(ex + 4 * px * sens)}" y="${f(ey + (sens > 0 ? -3 : 11) * px)}" class="petit" font-size="${f(10 * px)}" text-anchor="${sens > 0 ? "start" : "end"}">${esc(info.vers)}</text>`);
-        };
-        if (c.haut) bout(c.haut, 1);
-        if (c.bas) bout(c.bas, -1);
+        // flèche de traversée d'un seul trait ; montante si l'air monte, de la droite vers le haut
+        const ex = 0.43, ey = -0.903, h = Math.max(R * 2.3, 24 * px);
+        const monte = c.haut ? c.haut.sortant : !c.bas.sortant, sens = monte ? 1 : -1;
+        const dx = ex * sens, dy = ey * sens, nx = -dy, ny = dx;
+        const p = (long, travers) => `${f(x + dx * long * h + nx * travers * h)} ${f(y + dy * long * h + ny * travers * h)}`;
+        s.push(`<path d="M${p(-1, 0)}L${p(1, 0)}L${p(0.76, -0.065)}L${p(0.763, 0)}M${p(-1, 0)}L${p(-1, -0.065)}L${p(-0.765, 0)}" class="traversee" stroke="${coul}" stroke-width="${f(1.3 * px)}"/>`);
+        if (this.vue.w < 45) for (const [info, cote] of [[c.haut, 1], [c.bas, -1]]) {
+          if (!info) continue;
+          const tx = x + ex * h * cote, ty = y + ey * h * cote;
+          s.push(`<text x="${f(tx + 5 * px * cote)}" y="${f(ty + (cote > 0 ? -3 : 11) * px)}" class="petit" font-size="${f(10 * px)}" text-anchor="${cote > 0 ? "start" : "end"}">${info.sortant ? "vers" : "de"} ${esc(info.vers)}</text>`);
+        }
       }
       return s;
     }
@@ -487,17 +492,27 @@
         const choisi = this.sel && this.sel.type === "noeud" && this.sel.id === n.id;
         if (n.type === "groupe") {
           const am = T.parent(r, n.id), rs = (am && T.reseauDe(r, am)) || "soufflage", c = V.COULEURS[rs];
-          const a = Math.max(0.2, 6.5 * px), sort = !!ALLER[rs];
-          // le symbole se met sur la bouche dessinée, que le piquage peut écarter un peu du trait de saisie
-          const { x, y } = (plan && plan.bouches[n.id]) || n;
-          if (choisi) s.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(a * 2.1)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);
-          s.push(`<rect x="${f(x - a)}" y="${f(y - a)}" width="${f(2 * a)}" height="${f(2 * a)}" class="bouche${this.o.alerte(n.id) ? " " + this.o.alerte(n.id) : ""}" stroke="${c}" stroke-width="${f(1.4 * px)}"/>`);
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const loin = a * 0.85, pres = a * 0.3, t = sort ? loin : pres, b = sort ? pres : loin;
-            const q = a * 0.28;
-            s.push(`<path d="M${f(x + dx * t)} ${f(y + dy * t)}L${f(x + dx * b - dy * q)} ${f(y + dy * b + dx * q)}L${f(x + dx * b + dy * q)} ${f(y + dy * b - dx * q)}Z" fill="${c}"/>`);
+          const a = Math.max(0.2, 6.5 * px);
+          const bouche = plan && plan.bouches[n.id], grille = plan && plan.grilles[n.id], alerte = this.o.alerte(n.id);
+          if (bouche || grille) {
+            const g = bouche || grille, demi = bouche ? 0.2 * bouche.k : Math.max(0.2, grille.l / 2);
+            if (alerte) s.push(`<circle cx="${f(g.x)}" cy="${f(g.y)}" r="${f(demi * 1.25)}" class="alerte-point ${alerte}"/>`);
+            if (choisi) s.push(`<circle cx="${f(g.x)}" cy="${f(g.y)}" r="${f(demi * 1.35)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);
+            // le débit d'une bouche au-delà d'elle, à l'opposé de son raccordement ; le nom d'une grille à côté
+            if (bouche && this.vue.w < 38 && n.debit) {
+              const tx = g.x + g.ux * (demi + 4 * px), ty = g.y + g.uy * (demi + 4 * px);
+              const ancre = Math.abs(g.ux) < 0.5 ? "middle" : g.ux > 0 ? "start" : "end";
+              s.push(`<text x="${f(tx)}" y="${f(ty + (g.uy > 0.5 ? 9 : g.uy < -0.5 ? 0 : 3.5) * px)}" class="petit" font-size="${f(9.5 * px)}" text-anchor="${ancre}">${esc(n.debit)} m³/h</text>`);
+            }
+            if (grille && this.vue.w < 60) {
+              const enLong = Math.abs(g.ux) > 0.7;
+              s.push(`<text x="${f(enLong ? g.x : g.x + demi + 6 * px)}" y="${f(enLong ? g.y - demi - 6 * px : g.y)}" class="etiquette" font-size="${f(10.5 * px)}" stroke-width="${f(3 * px)}" text-anchor="${enLong ? "middle" : "start"}">${esc(n.nom || n.id)}</text>`);
+            }
+          } else {
+            // pas de pièce posée (pendant un déplacement) : le repère simple
+            if (choisi) s.push(`<circle cx="${f(n.x)}" cy="${f(n.y)}" r="${f(a * 2.1)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);
+            s.push(`<rect x="${f(n.x - a)}" y="${f(n.y - a)}" width="${f(2 * a)}" height="${f(2 * a)}" class="bouche${alerte ? " " + alerte : ""}" stroke="${c}" stroke-width="${f(1.4 * px)}"/>`);
           }
-          if (this.vue.w < 38 && n.debit) s.push(`<text x="${f(x)}" y="${f(y + a + 10 * px)}" class="petit" font-size="${f(9.5 * px)}" text-anchor="middle">${esc(n.debit)} m³/h</text>`);
         } else if (n.type === "source" && plan && plan.sources[n.id]) {
           const b = plan.sources[n.id], w = b.x1 - b.x0, x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2;
           if (choisi) s.push(`<rect x="${f(b.x0 - 4 * px)}" y="${f(b.y0 - 4 * px)}" width="${f(w + 8 * px)}" height="${f(b.y1 - b.y0 + 8 * px)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);
@@ -524,18 +539,20 @@
         const p = (a.etage || 0) === this.niveau ? a : (b.etage || 0) === this.niveau ? a : null;
         if (p) boites.push([p.x - 12 * px, p.y - 30 * px, p.x + 34 * px, p.y + 12 * px]);
       }
+      const ecrites = new Map();
       for (const h of tri) {
         const x = res.troncons[h.t.id];
         if (!x) continue;
         let best = null;
         for (let k = 1; k < h.pts.length; k++) { const L = dist(h.pts[k - 1], h.pts[k]); if (!best || L > best.L) best = { L, a: h.pts[k - 1], b: h.pts[k] }; }
         if (!best) continue;
-        const court = h.t.id.replace(/^T/, "");
-        const sec = x.section ? (x.section.d ? "Ø" + x.section.d : x.section.l + "x" + x.section.h) : "?";
-        let texte = `${court} · ${sec}` + (this.vue.w < 22 && x.q ? ` · ${Math.round(x.q)} m³/h` : "");
-        const taille = 11 * px, large = texte.length * taille * 0.55;
-        if (large > best.L * 1.15) { texte = sec; if (texte.length * taille * 0.55 > best.L * 1.1) continue; }
-        const w = texte.length * taille * 0.55;
+        // la section seule, comme sur un plan ; le numéro du tronçon et son débit se lisent en le cliquant
+        const texte = x.section ? (x.section.d ? "Ø" + x.section.d : x.section.l + " x " + x.section.h) : "?";
+        const taille = 11 * px, w = texte.length * taille * 0.55;
+        if (w > best.L * 1.1) continue;
+        // une même section d'un même réseau ne se répète pas à portée de vue
+        const cleSection = x.reseau + "|" + texte, ici = { x: (best.a.x + best.b.x) / 2, y: (best.a.y + best.b.y) / 2 };
+        if ((ecrites.get(cleSection) || []).some(p => dist(p, ici) < Math.max(5, this.vue.w * 0.3))) continue;
         let ang = Math.atan2(best.b.y - best.a.y, best.b.x - best.a.x) * 180 / Math.PI;
         if (ang > 90.5) ang -= 180; if (ang < -89.5) ang += 180;
         const mx = (best.a.x + best.b.x) / 2, my = (best.a.y + best.b.y) / 2, ecart = this.dimensions(h.t.id).l / 2 + 4 * px;
@@ -545,6 +562,8 @@
         const b = [cx + nx * taille / 2 - bw / 2, cy + ny * taille / 2 - bh / 2, cx + nx * taille / 2 + bw / 2, cy + ny * taille / 2 + bh / 2];
         if (boites.some(q => b[0] < q[2] && q[0] < b[2] && b[1] < q[3] && q[1] < b[3])) continue;
         boites.push(b);
+        if (!ecrites.has(cleSection)) ecrites.set(cleSection, []);
+        ecrites.get(cleSection).push(ici);
         s.push(`<text transform="translate(${f(cx)} ${f(cy)}) rotate(${f(ang)})" class="etiquette" font-size="${f(taille)}" stroke-width="${f(3 * px)}" text-anchor="middle">${esc(texte)}</text>`);
       }
       return s;

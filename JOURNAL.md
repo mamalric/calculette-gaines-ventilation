@@ -2,6 +2,13 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (symboles et annotations du tracé, étape 2)
+
+- Planche de 9 points (aujourd'hui, proposé, dessin validé) montrée à Marius : "tout oui", croisement A (la gaine du dessous reste coupée), appliquer et publier.
+- Symboles dans `src/symboles.js`, posés sur les pièces de la 3D : emboîtement circulaire en trait caché, diffuseurs sur plénum (tracés repris des blocs de bibliothèque de Marius, mis à l'échelle du piquage), grille et flèches d'air, MR, clapet de colonne, piège à son. Flèche de traversée et étiquettes dans `src/traceur.js` : la section seule, sans répétition à portée de vue ; numéro et débit au clic.
+- Au passage, deux défauts corrigés : un repère de bouche se posait sur le piège à son de la prise d'air neuf ; une bouche au bout d'une antenne très courte n'était plus reliée à sa pièce.
+- Tests passés (6 pour la vue en plan). Publié en version 8 (`dev` et `main`) à la demande de Marius.
+
 ## 2026-12-14 (tracé sur plan aux vraies pièces)
 
 - À la demande de Marius (le tracé ne ressemblait pas à la 3D), l'onglet Tracé dessine les pièces de la 3D vues de dessus, au trait : coudes, tés, culottes, transformations, flexibles, brides, clapets, pièges à son et CTA à leurs cotes, lignes cachées retirées, axe en trait mixte des conduits circulaires (`src/plan2d.js`, `tests/test_plan2d.js`). Les gestes de saisie ne changent pas ; on clique désormais sur la pièce dessinée. Pendant un glisser, la gaine reprend son tracé simple.

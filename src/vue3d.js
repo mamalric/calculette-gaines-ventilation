@@ -61,7 +61,7 @@
     const tourne = (a, i) => [0, 1, 2].map(k => B[0][k] * a[i] + B[1][k] * a[i + 1] + B[2][k] * a[i + 2]);
     const place = (a, i) => add(q.O, tourne(a, i), e);
     const coul = COULEURS[q.rs] || GRIS;
-    const nouvelles = tmp.pieces.map((p, i) => m.piece(teinte(p.couleur, coul), { t: q.t, ref, clair: p.clair, genre: i ? undefined : q.genre || undefined }));
+    const nouvelles = tmp.pieces.map((p, i) => m.piece(teinte(p.couleur, coul), { t: q.t, ref, clair: p.clair, joint: p.joint, genre: i ? undefined : q.genre || undefined }));
     for (let k = 0; k < tmp.p.length; k++) {
       const o = 9 * k;
       m.tri(place(tmp.v, o), place(tmp.v, o + 3), place(tmp.v, o + 6), tourne(tmp.n, o), tourne(tmp.n, o + 3), tourne(tmp.n, o + 6), nouvelles[tmp.p[k]]);

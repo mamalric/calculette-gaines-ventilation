@@ -48,4 +48,28 @@ test("les tronçons réunis à la suite comptent comme dessinés ; la bouche se 
   assert.ok(p.pieces.every(q => q.plein.startsWith("M") || !q.plein), "emprises en chemins");
 });
 
+// bouche au bout d'une antenne : le raccord, puis le symbole à la place des arêtes du plénum
+const antenne = (x, longueur) => vue([["a", 0, 0], ["m", x, 0], ["c", x + longueur, 0, 2.5, "groupe"]], [["a", "m", rond(125)], ["m", "c", rond(125)]]);
+
+test("le diffuseur remplace le plénum : cercles, flèches pleines et plénum en pointillé, repéré sur son groupe", () => {
+  for (const longueur of [3, 0.2]) {                               // antenne ordinaire, puis réunie au tronçon d'avant
+    const p = antenne(4, longueur), q = p.pieces.find(x => x.id === "bouche_plenum");
+    assert.ok(p.bouches.c, "bouche rattachée à son groupe (antenne de " + longueur + " m)");
+    assert.strictEqual((q.pleins.match(/M/g) || []).length, 4, "quatre flèches");
+    assert.ok(q.caches.length > 0, "plénum en trait caché");
+    assert.ok(segments(q.traits).every(([a]) => Math.hypot(a[0] - p.bouches.c.x, a[1] - p.bouches.c.y) < 0.15), "traits : les seuls cercles du diffuseur");
+  }
+});
+
+test("jonction circulaire : pas de collerette, et le raccord en trait caché à 25 mm dans le conduit", () => {
+  const p = vue([["a", 0, 0], ["b", 4, 0], ["c", 4, 4]], [["a", "b", rond(160)], ["b", "c", rond(160)]]);
+  const conduits = p.pieces.filter(q => q.id === "droit_circ"), coude = p.pieces.find(q => q.id === "coude_circ");
+  assert.ok(coude && conduits.length >= 2, "deux conduits et un coude");
+  const traits = conduits.flatMap(q => segments(q.caches));
+  assert.ok(traits.length >= 2, "un trait caché de chaque côté du coude");
+  assert.ok(traits.every(([u, v]) => Math.abs(Math.hypot(v[0] - u[0], v[1] - u[1]) - 0.16) < 0.005), "en travers du conduit, à son diamètre");
+  const bord = Math.max(...p.pieces.flatMap(q => segments(q.traits)).filter(([a, b]) => a[0] < 1 && Math.abs(a[1] - b[1]) < 0.01).map(([a]) => Math.abs(a[1])));
+  assert.ok(Math.abs(bord - 0.08) < 0.001, "rien au-delà du diamètre : " + bord);
+});
+
 console.log(`${n} tests passés`);
