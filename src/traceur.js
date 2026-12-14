@@ -1,11 +1,11 @@
 /* Calculette Gaines de ventilation : le tracé sur plan (cadrage du 2026-12-13). Une vue en plan par niveau,
-   en mètres : fond de plan calé, gaines à leur largeur (brides sans axe en rectangulaire, axe sans bride en
-   circulaire, piquage droit, pas de fond de couleur), colonnes avec leur flèche de traversée dans le sens de
-   l'air, bouches au symbole toujours identique. Il ne calcule rien : il modifie le réseau par src/trace.js et
-   rend la main à la page. */
+   en mètres : fond de plan calé, les pièces de la 3D vues de dessus (src/plan2d.js), colonnes avec leur flèche
+   de traversée dans le sens de l'air, bouches au symbole toujours identique. Pendant un glisser, et tant qu'un
+   tronçon n'a pas de pièces, la gaine est tracée à sa largeur. Il ne calcule rien : il modifie le réseau par
+   src/trace.js et rend la main à la page. */
 (function (racine) {
   "use strict";
-  const T = racine.TRACE, V = racine.VUE3D;
+  const T = racine.TRACE, V = racine.VUE3D, P2 = racine.PLAN2D;
   const NS = "http://www.w3.org/2000/svg";
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const f = v => Math.round(v * 1000) / 1000;
@@ -104,6 +104,28 @@
       this.o.selection();
     }
 
+    /* ---------------- les pièces du niveau, les mêmes que la 3D */
+    // Elles ne se recalculent que si le réseau change. Sur un grand réseau, le calcul passe après l'affichage :
+    // les anciennes pièces restent à l'écran, les gaines neuves sont tracées à leur largeur en attendant.
+    pieces() {
+      if (this.saisie && this.saisie.etat) return null;   // pendant un glisser : le tracé simple suit la souris
+      const res = this.o.resultat(), r = this.r;
+      if (!P2 || !res) return null;
+      const cle = this.niveau + JSON.stringify([r.parametres, r.noeuds, r.troncons]), c = this.cache;
+      if (c && c.cle === cle) return c.plan;
+      const calculer = () => {
+        const debut = Date.now();
+        let plan = null;
+        try { plan = P2.plan(this.r, this.o.resultat(), this.niveau); } catch (e) { console.warn("vue en plan des pièces :", e); }
+        this.cache = { cle, niveau: this.niveau, plan };
+        this.duree = Date.now() - debut;
+      };
+      if (!(this.duree > 150)) { calculer(); return this.cache.plan; }
+      clearTimeout(this.differe);
+      this.differe = setTimeout(() => { calculer(); this.dessiner(); }, 60);
+      return c && c.niveau === this.niveau ? c.plan : null;
+    }
+
     /* ---------------- ce qui est sous le curseur */
     dimensions(tid) {
       const res = this.o.resultat(), x = res && res.troncons[tid], s = x && x.section;
@@ -114,11 +136,20 @@
       const r = this.r, tol = 9 * this.px, ici = n => (n.etage || 0) === this.niveau;
       for (const n of r.noeuds) {
         if (!ici(n)) continue;
-        if (n.type === "source" && Math.abs(p.x - n.x) <= Math.max(0.85, tol) && Math.abs(p.y - n.y) <= Math.max(0.5, tol)) return { type: "noeud", id: n.id };
+        if (n.type === "source") {
+          const b = this.cache && this.cache.plan && this.cache.plan.sources[n.id];
+          if (b ? p.x >= b.x0 - tol && p.x <= b.x1 + tol && p.y >= b.y0 - tol && p.y <= b.y1 + tol : Math.abs(p.x - n.x) <= Math.max(0.85, tol) && Math.abs(p.y - n.y) <= Math.max(0.5, tol)) return { type: "noeud", id: n.id };
+        }
         if (n.type === "groupe" && dist(p, n) <= Math.max(0.28, tol)) return { type: "noeud", id: n.id };
       }
       const n = T.noeudProche(r, this.niveau, p, tol, x => x.type === "noeud");
       if (n) return { type: "noeud", id: n.id };
+      // la pièce dessinée sous le curseur désigne son tronçon, même quand elle s'écarte du trait de saisie
+      const c = this.cache, tid = c && c.plan && c.niveau === this.niveau && c.plan.toucher(p.x, p.y, tol / 2);
+      // une pièce peut réunir plusieurs tronçons à la suite : celui dont le trait passe au plus près
+      const reunis = tid ? [tid, ...c.plan.pieces.filter(q => q.t === tid).flatMap(q => q.lies).filter(i => !c.plan.propres.has(i))] : [];
+      const vu = tid && T.segmentProche(r, this.niveau, p, t => reunis.includes(t.id));
+      if (vu) return { type: "troncon", id: vu.t.id, i: vu.i, p: vu.p };
       const s = T.segmentProche(r, this.niveau, p);
       if (s && s.d <= Math.max(this.dimensions(s.t.id).l / 2, tol)) return { type: "troncon", id: s.t.id, i: s.i, p: s.p };
       return null;
@@ -330,9 +361,11 @@
 
       const liste = this.horizontaux(this.niveau);
       const actif = this.o.actif();
+      const plan = this.pieces();
       const bords = [], interieurs = [], details = [], halos = [];
       const trait = 1.4 * px;
       for (const h of liste) {
+        if (plan && plan.couverts.has(h.t.id)) continue;   // ses pièces sont dessinées
         const rs = T.reseauDe(r, h.t), dim = this.dimensions(h.t.id), w = Math.max(dim.l, 2.6 * px);
         const couleur = this.o.couleur(h.t) || V.COULEURS[rs] || "#666";
         const d = this.ligne(h.pts, Math.max(w, 0.15));
@@ -363,8 +396,9 @@
           details.push(`<line x1="${f(b.x - uy * w / 2)}" y1="${f(b.y + ux * w / 2)}" x2="${f(b.x + uy * w / 2)}" y2="${f(b.y - ux * w / 2)}" stroke="${couleur}" stroke-width="${f(trait)}"/>`);
         }
       }
+      if (plan) s.push(...this.dessinerPieces(plan));
       s.push(...halos, ...bords, ...interieurs, ...details);
-      s.push(...this.colonnes(), ...this.terminaux(), ...this.etiquettes(liste));
+      s.push(...this.colonnes(plan), ...this.terminaux(plan), ...this.etiquettes(liste));
       s.push(`<g class="apercu-trace"></g>`);
       if (this.mesure.length) s.push(`<circle cx="${f(this.mesure[0].x)}" cy="${f(this.mesure[0].y)}" r="${f(5 * px)}" class="repere-point"/>`);
       const repere = r.parametres.repere;
@@ -373,7 +407,35 @@
       this.svg.innerHTML = s.join("");
       this.apercu();
     }
-    colonnes() {
+    // Les pièces : un fond blanc qui masque le plan, la sélection et les alertes, puis les arêtes et les axes
+    dessinerPieces(plan) {
+      const r = this.r, px = this.px, actif = this.o.actif(), fonds = [], marques = [], groupes = new Map();
+      const choisi = this.sel && this.sel.type === "troncon" ? this.sel.id : null, alertes = new Map();
+      const alerte = i => { if (!alertes.has(i)) alertes.set(i, this.o.alerte(i)); return alertes.get(i); };
+      for (const q of plan.pieces) {
+        fonds.push(q.plein);
+        if (q.t) {
+          const ids = [q.t, ...q.lies.filter(i => !plan.propres.has(i))];
+          const a = ids.map(alerte).includes("haute") ? "haute" : ids.map(alerte).find(Boolean);
+          if (a) marques.push(`<path d="${q.plein}" class="alerte-piece ${a}"/>`);
+          if (ids.includes(choisi)) marques.push(`<path d="${q.plein}" class="halo-piece" stroke-width="${f(6 * px)}"/>`);
+        }
+        const couleur = (q.t && this.o.couleur({ id: q.t })) || V.COULEURS[q.rs] || "#4a5258";
+        const op = q.rs && q.rs !== actif && this.outil !== "selection" ? 0.45 : 1;
+        const cle = couleur + "|" + op;
+        let g = groupes.get(cle);
+        if (!g) groupes.set(cle, g = { couleur, op, traits: [], axes: [] });
+        g.traits.push(q.traits); g.axes.push(q.axe);
+      }
+      const s = [`<path d="${fonds.join("")}" class="masque"/>`, ...marques];
+      for (const g of groupes.values()) {
+        s.push(`<path d="${g.traits.join("")}" class="arete" stroke="${g.couleur}" stroke-width="${f(1.1 * px)}" opacity="${g.op}"/>`);
+        const axes = g.axes.join("");
+        if (axes && this.vue.w < 60) s.push(`<path d="${axes}" class="arete" stroke="${g.couleur}" stroke-width="${f(0.8 * px)}" stroke-dasharray="${f(10 * px)} ${f(3 * px)} ${f(2 * px)} ${f(3 * px)}" opacity="${g.op}"/>`);
+      }
+      return s;
+    }
+    colonnes(plan) {
       const r = this.r, px = this.px, s = [], points = new Map();
       for (const t of r.troncons) {
         const a = T.noeud(r, t.de), b = T.noeud(r, t.vers);
@@ -383,7 +445,8 @@
           if ((n.etage || 0) !== this.niveau) continue;
           const p = depuisVentilateur ? n : a;
           const cle = p.x + ";" + p.y + ";" + rs;
-          const x = points.get(cle) || { p: { x: p.x, y: p.y }, rs, l, haut: null, bas: null, ids: [] };
+          const x = points.get(cle) || { p: { x: p.x, y: p.y }, rs, l, haut: null, bas: null, ids: [], noeuds: [] };
+          x.noeuds.push(n.id);
           // sortant : l'air quitte ce niveau par ce côté
           const sortant = depuisVentilateur ? aller : !aller;
           x[(autre.etage || 0) > this.niveau ? "haut" : "bas"] = { sortant, vers: (this.etages[autre.etage || 0] || {}).nom || "" };
@@ -394,7 +457,9 @@
       for (const c of points.values()) {
         const R = Math.max(c.l / 2, 0.16, 7 * px), coul = V.COULEURS[c.rs], { x, y } = c.p;
         const choisi = this.sel && this.sel.type === "troncon" && c.ids.includes(this.sel.id);
-        s.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(R)}" class="colonne${choisi ? " choisi" : ""}" stroke="${coul}" stroke-width="${f((choisi ? 3 : 1.6) * px)}"/>`);
+        // la colonne dessinée en pièces se passe du rond : restent ses flèches de traversée
+        const enPieces = plan && r.troncons.some(t => plan.couverts.has(t.id) && (c.ids.includes(t.id) || c.noeuds.includes(t.de) || c.noeuds.includes(t.vers)));
+        if (!enPieces) s.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(R)}" class="colonne${choisi ? " choisi" : ""}" stroke="${coul}" stroke-width="${f((choisi ? 3 : 1.6) * px)}"/>`);
         const ux = 0.5, uy = -0.866, L = R * 1.9;
         const bout = (info, sens) => {
           const ex = x + ux * L * sens, ey = y + uy * L * sens;
@@ -415,7 +480,7 @@
       return s;
     }
     // Bouches, prises, rejets et ventilateurs : symboles fixes
-    terminaux() {
+    terminaux(plan) {
       const r = this.r, px = this.px, s = [];
       for (const n of r.noeuds) {
         if ((n.etage || 0) !== this.niveau || n.x == null) continue;
@@ -423,14 +488,20 @@
         if (n.type === "groupe") {
           const am = T.parent(r, n.id), rs = (am && T.reseauDe(r, am)) || "soufflage", c = V.COULEURS[rs];
           const a = Math.max(0.2, 6.5 * px), sort = !!ALLER[rs];
-          if (choisi) s.push(`<circle cx="${f(n.x)}" cy="${f(n.y)}" r="${f(a * 2.1)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);
-          s.push(`<rect x="${f(n.x - a)}" y="${f(n.y - a)}" width="${f(2 * a)}" height="${f(2 * a)}" class="bouche${this.o.alerte(n.id) ? " " + this.o.alerte(n.id) : ""}" stroke="${c}" stroke-width="${f(1.4 * px)}"/>`);
+          // le symbole se met sur la bouche dessinée, que le piquage peut écarter un peu du trait de saisie
+          const { x, y } = (plan && plan.bouches[n.id]) || n;
+          if (choisi) s.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(a * 2.1)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);
+          s.push(`<rect x="${f(x - a)}" y="${f(y - a)}" width="${f(2 * a)}" height="${f(2 * a)}" class="bouche${this.o.alerte(n.id) ? " " + this.o.alerte(n.id) : ""}" stroke="${c}" stroke-width="${f(1.4 * px)}"/>`);
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const loin = a * 0.85, pres = a * 0.3, t = sort ? loin : pres, b = sort ? pres : loin;
             const q = a * 0.28;
-            s.push(`<path d="M${f(n.x + dx * t)} ${f(n.y + dy * t)}L${f(n.x + dx * b - dy * q)} ${f(n.y + dy * b + dx * q)}L${f(n.x + dx * b + dy * q)} ${f(n.y + dy * b - dx * q)}Z" fill="${c}"/>`);
+            s.push(`<path d="M${f(x + dx * t)} ${f(y + dy * t)}L${f(x + dx * b - dy * q)} ${f(y + dy * b + dx * q)}L${f(x + dx * b + dy * q)} ${f(y + dy * b - dx * q)}Z" fill="${c}"/>`);
           }
-          if (this.vue.w < 38 && n.debit) s.push(`<text x="${f(n.x)}" y="${f(n.y + a + 10 * px)}" class="petit" font-size="${f(9.5 * px)}" text-anchor="middle">${esc(n.debit)} m³/h</text>`);
+          if (this.vue.w < 38 && n.debit) s.push(`<text x="${f(x)}" y="${f(y + a + 10 * px)}" class="petit" font-size="${f(9.5 * px)}" text-anchor="middle">${esc(n.debit)} m³/h</text>`);
+        } else if (n.type === "source" && plan && plan.sources[n.id]) {
+          const b = plan.sources[n.id], w = b.x1 - b.x0, x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2;
+          if (choisi) s.push(`<rect x="${f(b.x0 - 4 * px)}" y="${f(b.y0 - 4 * px)}" width="${f(w + 8 * px)}" height="${f(b.y1 - b.y0 + 8 * px)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);
+          s.push(`<text x="${f(x)}" y="${f(y + 4 * px)}" class="etiquette" font-size="${f(Math.min(12 * px, w / 5))}" stroke-width="${f(3 * px)}" text-anchor="middle">${esc(n.nom || n.id)}</text>`);
         } else if (n.type === "source") {
           const w = Math.max(1.6, 26 * px), h = w * 0.56;
           if (choisi) s.push(`<rect x="${f(n.x - w / 2 - 4 * px)}" y="${f(n.y - h / 2 - 4 * px)}" width="${f(w + 8 * px)}" height="${f(h + 8 * px)}" class="halo-point" stroke-width="${f(1.2 * px)}"/>`);

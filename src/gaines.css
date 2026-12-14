@@ -37,6 +37,12 @@ table.res td.d,table.res th.d{text-align:right;font-variant-numeric:tabular-nums
 #plan[data-outil="bouche"],#plan[data-outil="ventilateur"]{cursor:copy}
 #plan text{font-family:Inter,Calibri,"Segoe UI",sans-serif;pointer-events:none}
 #plan .ame{fill:none;stroke:#fff;stroke-linejoin:round}
+#plan .masque{fill:#fff;stroke:none}
+#plan .arete{fill:none;stroke-linecap:round}
+#plan .halo-piece{fill:var(--primaire);fill-opacity:.35;stroke:var(--primaire);stroke-opacity:.35}
+#plan .alerte-piece{stroke:none;fill-opacity:.22}
+#plan .alerte-piece.haute{fill:#d33}
+#plan .alerte-piece.moyenne{fill:#e0a100}
 #plan .halo{fill:none;stroke:var(--primaire);stroke-opacity:.45;stroke-linejoin:round;stroke-linecap:round}
 #plan .halo-alerte{fill:none;stroke-linejoin:round;stroke-opacity:.35}
 #plan .halo-alerte.haute{stroke:#d33}

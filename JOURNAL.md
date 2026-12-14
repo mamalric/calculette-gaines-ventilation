@@ -2,6 +2,12 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (tracé sur plan aux vraies pièces)
+
+- À la demande de Marius (le tracé ne ressemblait pas à la 3D), l'onglet Tracé dessine les pièces de la 3D vues de dessus, au trait : coudes, tés, culottes, transformations, flexibles, brides, clapets, pièges à son et CTA à leurs cotes, lignes cachées retirées, axe en trait mixte des conduits circulaires (`src/plan2d.js`, `tests/test_plan2d.js`). Les gestes de saisie ne changent pas ; on clique désormais sur la pièce dessinée. Pendant un glisser, la gaine reprend son tracé simple.
+- Étapes suivantes convenues : 2. symboles et annotations aux conventions de dessin (planche à valider avant) ; 3. geste de saisie, à partir d'exemples de ce que Marius ne saurait pas tracer.
+- Tests passés. Publié en version 7 (`dev` et `main`) à la demande de Marius.
+
 ## 2026-12-14 (pied de colonne et hauteurs par défaut, signalés par la session des notes de calcul)
 
 - Pied de colonne : un rectangulaire qui devait tourner passait par le rond (transformation, col, transformation) avant le coude, inconstructible. Il change maintenant en une seule pièce sur la verticale, droit vers la section d'après tournée comme il faut (`preparer`, `src/assemblage3d.js`). Quand la section ne change pas, c'est une transformation 600 x 200 vers 200 x 600, faces planes.
