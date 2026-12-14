@@ -2,6 +2,11 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (version 9 publiée)
+
+- Publiée sur la demande de Marius (dev et main) : guide pour débutants, extension Claude et accroche corrigée ; page en ligne et fichier à télécharger vérifiés.
+- En attente : la pose des pièces doit-elle tenir le tracé (Marius verra plus tard).
+
 ## 2026-12-14 (guide réécrit pour des débutants)
 
 - Demande de Marius : le guide doit accompagner des personnes à l'aise ni avec Node.js ni avec une ligne de commande, ne pas valoir que pour Claude, et ne pas parler de `start.bat`.
