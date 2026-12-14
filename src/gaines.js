@@ -1069,7 +1069,9 @@
     return L.join("\n");
   }
   const APROPOS = {
-    versions: [{ v: "v9", date: "2026-12-14", titre: "Guide du pilotage par une IA",
+    versions: [{ v: "v10", date: "2026-12-14", titre: "Guide : des demandes qui font gagner du temps",
+        texte: "Les exemples à demander à l'assistant sont des tâches longues à la main (reporter des débits, équiper tout le réseau, comparer des solutions, recopier une fiche, préparer les tableaux), chacune avec son bouton \"Copier\"." },
+      { v: "v9", date: "2026-12-14", titre: "Guide du pilotage par une IA",
         texte: "Un bouton \"?\" à côté de \"Pilotage IA\" ouvre le mode d'emploi : installation pas à pas sans commande à taper (fichier à double-cliquer pour Claude), mise en route, états du bouton, exemples de demandes et précautions. Corrigé : l'accroche de saisie et les sections se posent sur les gaines dessinées, et non plus sur le trait de saisie masqué." },
       { v: "v8", date: "2026-12-14", titre: "Symboles et annotations du tracé",
         texte: "Conventions de dessin sur l'onglet Tracé : raccord circulaire en trait caché dans le conduit, sans barre ; diffuseurs de soufflage et de reprise sur plénum, à l'échelle du piquage ; grille de prise d'air et de rejet avec le sens de l'air et son nom ; module de régulation en cartouche dans le conduit, repéré MR ; clapet coupe-feu de colonne avec sa lame et son mécanisme ; flèche de traversée des colonnes dans le sens de l'air ; piège à son avec ses baffles. Les gaines ne portent plus que leur section ; le numéro du tronçon, son débit et sa vitesse se lisent en le cliquant, le débit d'une bouche reste écrit à côté d'elle." },

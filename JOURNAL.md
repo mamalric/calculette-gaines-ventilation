@@ -2,6 +2,11 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (exemples du guide, version 10 publiée)
+
+- Retour de Marius : les exemples étaient banals, plus rapides à faire à la main. Remplacés par sept tâches longues (reporter des débits, équiper tout le réseau, comparer des solutions, passer sous un faux plafond, recopier une fiche de centrale, saisir une VMC, préparer les tableaux), à copier.
+- Choisies d'après les fonctions offertes à l'assistant ; aucune n'a été essayée dans une vraie conversation. Jugés très bons par Marius, publiés sur sa demande (dev et main).
+
 ## 2026-12-14 (version 9 publiée)
 
 - Publiée sur la demande de Marius (dev et main) : guide pour débutants, extension Claude et accroche corrigée ; page en ligne et fichier à télécharger vérifiés.

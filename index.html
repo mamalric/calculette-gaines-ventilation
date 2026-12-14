@@ -28,7 +28,7 @@
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
 <link rel="describedby" type="application/json" href="b27-outil.json">
 <link rel="stylesheet" href="src/style.css?v=1">
-<link rel="stylesheet" href="src/gaines.css?v=11">
+<link rel="stylesheet" href="src/gaines.css?v=12">
 <script>try{var t=localStorage.getItem('calculette_gv_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -148,15 +148,44 @@
       </table>
     </section>
     <section class="stats-groupe">
-      <h3 data-ico="copier" data-ico-taille="14">Exemples de demandes</h3>
-      <ul>
-        <li>"Quelles sont les alertes, et que proposes-tu ?"</li>
-        <li>"D'où vient la perte de charge du circuit le plus défavorisé ?"</li>
-        <li>"Passe le tronçon T12 en Ø160."</li>
-        <li>"Mets toutes les bouches des bureaux à 30 m³/h."</li>
-        <li>"Essaie les piquages à 45° et dis-moi ce qu'on gagne."</li>
-        <li>"Remets le réseau d'avant."</li>
-      </ul>
+      <h3 data-ico="copier" data-ico-taille="14">Ce qui vaut la peine de demander</h3>
+      <p>Pour changer une section ou un débit, cliquer sur le plan reste plus rapide. L'assistant fait gagner du temps quand il faudrait recopier, répéter ou comparer. Copiez une demande et adaptez-la :</p>
+      <h4>Reporter les débits de tout un bâtiment</h4>
+      <div class="demande">
+        <p id="exempleIA1">Voici la liste de mes locaux avec leur surface et leur effectif, collée depuis Excel : calcule le débit réglementaire de chacun et reporte-le sur ses bouches.</p>
+        <button type="button" class="btn petit sec" data-copier="exempleIA1" data-ico="copier">Copier</button>
+      </div>
+      <h4>Équiper tout le réseau d'un coup</h4>
+      <div class="demande">
+        <p id="exempleIA2">Ajoute un module de régulation devant chaque bouche et un clapet coupe-feu à chaque traversée de plancher, puis dis-moi combien tu en as posé.</p>
+        <button type="button" class="btn petit sec" data-copier="exempleIA2" data-ico="copier">Copier</button>
+      </div>
+      <h4>Comparer des solutions sans toucher au réseau</h4>
+      <div class="demande">
+        <p id="exempleIA3">Sans rien modifier, compare trois solutions : tout en circulaire, du rectangulaire de 200 mm de haut au plus, des piquages à 45°. Fais un tableau avec la pression et la puissance des ventilateurs et les m² de gaine.</p>
+        <button type="button" class="btn petit sec" data-copier="exempleIA3" data-ico="copier">Copier</button>
+      </div>
+      <h4>Passer dans un faux plafond trop bas</h4>
+      <div class="demande">
+        <p id="exempleIA4">Au R+1, le faux plafond ne laisse que 250 mm : reprends toutes les gaines trop hautes, liste ce que tu as changé et ce que cela ajoute en perte de charge.</p>
+        <button type="button" class="btn petit sec" data-copier="exempleIA4" data-ico="copier">Copier</button>
+      </div>
+      <h4>Recopier la fiche de la centrale</h4>
+      <div class="demande">
+        <p id="exempleIA5">Voici la fiche de la centrale en PDF : reporte les pertes de charge des filtres, des batteries et de l'échangeur, et compare la pression demandée à ce qu'elle peut fournir.</p>
+        <button type="button" class="btn petit sec" data-copier="exempleIA5" data-ico="copier">Copier</button>
+      </div>
+      <h4>Saisir un réseau qui se répète</h4>
+      <div class="demande">
+        <p id="exempleIA6">Crée la VMC d'un immeuble R+4 avec, à chaque étage, un T3 : une cuisine, une salle de bains et un WC, aux débits réglementaires.</p>
+        <button type="button" class="btn petit sec" data-copier="exempleIA6" data-ico="copier">Copier</button>
+      </div>
+      <h4>Préparer les tableaux à remettre</h4>
+      <div class="demande">
+        <p id="exempleIA7">Fais le tableau de réglage des bouches pour l'entreprise (local, débit, pression à équilibrer) et le métré par diamètre, prêts à coller dans Excel.</p>
+        <button type="button" class="btn petit sec" data-copier="exempleIA7" data-ico="copier">Copier</button>
+      </div>
+      <p class="hint">Relisez toujours ce que l'assistant a changé. Ctrl+Z dans la page revient en arrière.</p>
     </section>
     <section class="stats-groupe">
       <h3 data-ico="attention" data-ico-taille="14">À savoir</h3>
@@ -433,6 +462,6 @@
 <script src="src/note_b27.js?v=1"></script>
 <script src="src/visionneuse3d.js?v=2"></script>
 <script src="src/editeur_cta.js?v=3"></script>
-<script src="src/gaines.js?v=19"></script>
+<script src="src/gaines.js?v=20"></script>
 </body>
 </html>
