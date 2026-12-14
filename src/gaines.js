@@ -1069,7 +1069,9 @@
     return L.join("\n");
   }
   const APROPOS = {
-    versions: [{ v: "v10", date: "2026-12-14", titre: "Guide : des demandes qui font gagner du temps",
+    versions: [{ v: "v11", date: "2026-12-14", titre: "Boutons en icônes",
+        texte: "En haut de la page, Ouvrir, Enregistrer, Synthèse et Note de calcul ne montrent plus que leur icône (le nom s'affiche au survol), le pilotage par une IA a sa propre icône, dont la couleur et la pastille disent l'état, et les boutons ne tournent plus au survol. Le guide du pilotage a son icône et montre les états du bouton." },
+      { v: "v10", date: "2026-12-14", titre: "Guide : des demandes qui font gagner du temps",
         texte: "Les exemples à demander à l'assistant sont des tâches longues à la main (reporter des débits, équiper tout le réseau, comparer des solutions, recopier une fiche, préparer les tableaux), chacune avec son bouton \"Copier\"." },
       { v: "v9", date: "2026-12-14", titre: "Guide du pilotage par une IA",
         texte: "Un bouton \"?\" à côté de \"Pilotage IA\" ouvre le mode d'emploi : installation pas à pas sans commande à taper (fichier à double-cliquer pour Claude), mise en route, états du bouton, exemples de demandes et précautions. Corrigé : l'accroche de saisie et les sections se posent sur les gaines dessinées, et non plus sur le trait de saisie masqué." },

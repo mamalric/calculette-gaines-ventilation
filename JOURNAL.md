@@ -2,6 +2,11 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (boutons en icônes, publiés)
+
+- Demande de Marius pour toute la série : Ouvrir, Enregistrer, Synthèse et Note de calcul réduits à leur icône (nom au survol), plus de rotation au survol, icône processeur et IA à quatre états pour le pilotage quand la page est reliée.
+- Tests passés ; publiés sur sa demande.
+
 ## 2026-12-14 (exemples du guide, version 10 publiée)
 
 - Retour de Marius : les exemples étaient banals, plus rapides à faire à la main. Remplacés par sept tâches longues (reporter des débits, équiper tout le réseau, comparer des solutions, passer sous un faux plafond, recopier une fiche de centrale, saisir une VMC, préparer les tableaux), à copier.

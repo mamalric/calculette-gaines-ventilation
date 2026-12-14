@@ -27,8 +27,8 @@
 <meta name="theme-color" content="#7da32f">
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
 <link rel="describedby" type="application/json" href="b27-outil.json">
-<link rel="stylesheet" href="src/style.css?v=1">
-<link rel="stylesheet" href="src/gaines.css?v=12">
+<link rel="stylesheet" href="src/style.css?v=2">
+<link rel="stylesheet" href="src/gaines.css?v=13">
 <script>try{var t=localStorage.getItem('calculette_gv_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -41,12 +41,12 @@
   </div>
   <span class="espace"></span>
   <div class="actions noprint">
-    <button type="button" class="btn sec" id="bOuvrir" data-ico="ouvrir" title="Ouvrir un réseau enregistré (.json)">Ouvrir</button>
-    <button type="button" class="btn sec" id="bEnregistrer" data-ico="telecharger" title="Enregistrer le réseau dans un fichier .json">Enregistrer</button>
-    <button type="button" class="btn sec" id="btnSynthese" data-ico="copier" title="Synthèse en texte, à coller dans un mail ou une note">Synthèse</button>
-    <button type="button" class="btn sec" id="bNote" data-ico="imprimante" title="Ouvrir la note de calcul à la charte B27, à enregistrer en PDF">Note de calcul</button>
+    <button type="button" class="btn sec icone" id="bOuvrir" data-ico="ouvrir" title="Ouvrir un réseau enregistré (.json)" aria-label="Ouvrir"></button>
+    <button type="button" class="btn sec icone" id="bEnregistrer" data-ico="telecharger" title="Enregistrer le réseau dans un fichier .json" aria-label="Enregistrer"></button>
+    <button type="button" class="btn sec icone" id="btnSynthese" data-ico="copier" title="Synthèse : texte à coller dans un mail ou une note" aria-label="Synthèse"></button>
+    <button type="button" class="btn sec icone" id="bNote" data-ico="imprimante" title="Note de calcul : à la charte B27, à enregistrer en PDF" aria-label="Note de calcul"></button>
     <button type="button" class="btn sec" id="bPilotage" hidden></button>
-    <button type="button" class="bouton-icone" id="btnGuideIA" aria-label="Guide du pilotage par une IA" title="Comment piloter la calculette avec une IA">?</button>
+    <button type="button" class="bouton-icone" id="btnGuideIA" data-ico="aide" aria-label="Guide du pilotage par une IA" title="Comment piloter la calculette avec une IA"></button>
     <input type="file" id="fichier" accept=".json,application/json" hidden>
     <button type="button" class="bouton-icone" id="btnTheme" aria-label="Changer de thème"></button>
     <button type="button" class="bouton-icone" id="btnApropos" data-ico="engrenage" aria-label="À propos et sources" title="À propos de l'outil"></button>
@@ -131,7 +131,7 @@
       <h3 data-ico="succes" data-ico-taille="14">À chaque fois</h3>
       <ol>
         <li>Ouvrez l'application Claude ou ChatGPT et commencez une nouvelle conversation (avec Claude : une conversation ordinaire).</li>
-        <li>Ici, cliquez sur <b>Pilotage IA</b>, en haut de la page. Si le navigateur demande l'accès aux applications de l'appareil, acceptez.</li>
+        <li>En haut de la page, cliquez sur le bouton <span class="btn-cite" data-ico="cpu_ia" data-ico-taille="15"></span> (<b>Pilotage IA</b>). Si le navigateur demande l'accès aux applications de l'appareil, acceptez.</li>
         <li>Fermez ce guide : tant qu'une fenêtre de la page est ouverte, l'assistant ne peut rien modifier.</li>
         <li>Dans la conversation, écrivez la phrase ci-dessous. La première fois, l'application demande si l'assistant peut utiliser la calculette : acceptez.</li>
       </ol>
@@ -139,12 +139,12 @@
         <p id="demandeLire">Lis le réseau de la calculette.</p>
         <button type="button" class="btn petit sec" data-copier="demandeLire" data-ico="copier">Copier</button>
       </div>
-      <p class="hint">Le bouton en haut de la page dit où vous en êtes :</p>
+      <p class="hint">La couleur de ce bouton dit où vous en êtes (son nom s'affiche aussi quand vous passez la souris dessus) :</p>
       <table>
-        <tr><td>Pilotage IA</td><td>La liaison est éteinte : cliquez dessus.</td></tr>
-        <tr><td>IA : en attente</td><td>L'assistant n'est pas encore là. Quittez complètement l'application (aussi par son icône près de l'horloge), rouvrez-la et commencez une nouvelle conversation.</td></tr>
-        <tr><td>IA : connectée</td><td>Tout est prêt. Un nouveau clic arrête la liaison.</td></tr>
-        <tr><td>IA : bloquée</td><td>Le navigateur a refusé l'accès : autorisez-le dans les réglages du site, puis rechargez la page.</td></tr>
+        <tr><td><span class="btn sec b27-pont" data-etat="eteint" aria-hidden="true"><span data-ico="cpu_ia"></span><span class="b27-point"></span></span> Éteint</td><td>La liaison est éteinte : cliquez dessus.</td></tr>
+        <tr><td><span class="btn sec b27-pont" data-etat="attente" aria-hidden="true"><span data-ico="cpu_ia"></span><span class="b27-point"></span></span> En attente</td><td>L'assistant n'est pas encore là. Quittez complètement l'application (aussi par son icône près de l'horloge), rouvrez-la et commencez une nouvelle conversation.</td></tr>
+        <tr><td><span class="btn sec b27-pont" data-etat="connecte" aria-hidden="true"><span data-ico="cpu_ia"></span><span class="b27-point"></span></span> Connecté</td><td>Tout est prêt. Un nouveau clic arrête la liaison.</td></tr>
+        <tr><td><span class="btn sec b27-pont" data-etat="bloque" aria-hidden="true"><span data-ico="cpu_ia"></span><span class="b27-point"></span></span> Bloqué</td><td>Le navigateur a refusé l'accès : autorisez-le dans les réglages du site, puis rechargez la page.</td></tr>
       </table>
     </section>
     <section class="stats-groupe">
@@ -194,7 +194,7 @@
         <li><b>Revenir en arrière :</b> Ctrl+Z dans la page, ou demandez "remets le réseau d'avant".</li>
         <li><b>Retoucher sans tout refaire :</b> commencez par "modifie seulement...". Demander un nouveau réseau remplace tout le tracé.</li>
         <li><b>Plusieurs onglets :</b> c'est le dernier regardé qui est modifié.</li>
-        <li><b>Note de calcul :</b> elle se produit avec le bouton "Note de calcul" de la page.</li>
+        <li><b>Note de calcul :</b> elle se produit avec le bouton <span class="btn-cite" data-ico="imprimante" data-ico-taille="15"></span> (Note de calcul), en haut de la page.</li>
         <li><b>Données :</b> la liaison reste sur votre ordinateur, mais ce que l'assistant lit est transmis à son service, comme le reste de la conversation.</li>
         <li><b>Responsabilité :</b> l'assistant peut se tromper. L'ingénieur vérifie les hypothèses et les résultats avant de les reprendre.</li>
       </ul>
@@ -441,14 +441,14 @@
   <div class="noprint">Pilotable par une IA (calcul, contrôle et note) : <a href="llms.txt">llms.txt</a>.</div>
 </footer>
 
-<script src="src/charte.js?v=1"></script>
+<script src="src/charte.js?v=2"></script>
 <script src="src/donnees.js?v=1"></script>
 <script src="src/singularites.js?v=3"></script>
 <script src="src/pieces3d.js?v=5"></script>
 <script src="src/catalogue.js?v=6"></script>
 <script src="src/aeraulique.js?v=11"></script>
 <script src="src/trace.js?v=2"></script>
-<script src="src/pilotage_ia.js?v=3"></script>
+<script src="src/pilotage_ia.js?v=4"></script>
 <script src="src/api_ia.js?v=15"></script>
 <script src="src/rendu3d.js?v=1"></script>
 <script src="src/cta.js?v=3"></script>
@@ -462,6 +462,6 @@
 <script src="src/note_b27.js?v=1"></script>
 <script src="src/visionneuse3d.js?v=2"></script>
 <script src="src/editeur_cta.js?v=3"></script>
-<script src="src/gaines.js?v=20"></script>
+<script src="src/gaines.js?v=21"></script>
 </body>
 </html>

@@ -150,6 +150,9 @@ dialog#dlgCta.modale.large{width:min(1040px,96vw)}
 .guide .demande{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .guide .demande p{flex:1 1 320px;min-width:0;margin:0;background:var(--papier-3);border:1px solid var(--ligne);border-radius:var(--rayon-s);padding:8px 10px}
 .guide h4{margin:12px 0 0;font-size:13px}
+.guide .btn-cite{display:inline-flex;vertical-align:-3px}
+.guide td .btn.b27-pont{cursor:default;margin-right:8px;vertical-align:middle}
+.guide td .btn.b27-pont>span[data-ico]{display:inline-flex}
 .guide table{width:100%;border-collapse:collapse;margin-top:10px}
 .guide td{border-bottom:1px solid var(--ligne);padding:5px 10px 5px 0;vertical-align:top;text-align:left}
 .guide td:first-child{font-weight:600;white-space:nowrap}
