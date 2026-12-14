@@ -202,7 +202,8 @@ function pose(noeuds, liens, parametres = {}) {
   return asm.pieces;
 }
 const aPlat = pieces => pieces.filter(p => p.id === "droit_rect" && Math.abs(p.ports[0].dir[2]) < 0.5).every(p => Math.abs(p.Y[2]) < 0.5 || p.valeurs.a === p.valeurs.b);
-const sansVrille = pieces => !pieces.some(p => p.id === "transfo_rect" && p.valeurs.a === p.valeurs.d && p.valeurs.b === p.valeurs.c && p.valeurs.a !== p.valeurs.b);
+// un rectangulaire change de sens ou de section en une pièce : jamais d'aller et retour par le rond
+const sansRond = pieces => !pieces.some(p => p.id === "transfo_rect_circ");
 
 test("tronc : le principal porte le plus de débit, aucun raccord n'est plus petit que ce qui le traverse", () => {
   // 1 080 m3/h arrivent ; 65 filent tout droit en Ø125, 1 015 tournent en 500x200
@@ -214,11 +215,22 @@ test("tronc : le principal porte le plus de débit, aucun raccord n'est plus pet
   assert.ok(p.some(x => x.id === "coude_rect"), "le principal tourne");
 });
 
+test("pied de colonne : une seule transformation sur la verticale, puis le coude, sans détour par le rond", () => {
+  // colonne 400x250, puis départ en travers : vers un carré, un autre rectangle, ou la même section
+  const pied = (suite, x, y) => pose([["a", 0, 0, 4], ["b", 3, 0, 4], ["c", 3, 0, 1], ["d", x, y, 1]], [["a", "b", plat(400, 250), 900], ["b", "c", plat(400, 250), 900], ["c", "d", suite, 600]]);
+  for (const suite of [plat(250, 250), plat(300, 200), plat(400, 250)]) for (const [x, y] of [[3, 4], [6, 0]]) {
+    const p = pied(suite, x, y), t = p.filter(q => /^transfo/.test(q.id));
+    assert.ok(sansRond(p), "détour par le rond vers " + suite.l + "x" + suite.h);
+    assert.ok(t.length <= 1, t.length + " transformations vers " + suite.l + "x" + suite.h);
+    assert.ok(aPlat(p), "sur chant vers " + suite.l + "x" + suite.h);
+  }
+});
+
 test("à plat : un rectangulaire horizontal n'est jamais posé sur chant ni vrillé, colonne comprise", () => {
   const colonne = [["a", 0, 0, 4], ["b", 3, 0, 4], ["c", 3, 0, 1], ["d", 3, 4, 1], ["e", 6, 0, 4]];
   const p = pose(colonne, [["a", "b", plat(600, 200), 900], ["b", "c", plat(600, 200), 600], ["c", "d", plat(600, 200), 600], ["b", "e", plat(400, 200), 300]]);
   assert.ok(aPlat(p), "sur chant");
-  assert.ok(sansVrille(p), "section vrillée");
+  assert.ok(sansRond(p), "détour par le rond");
 });
 
 test("un tronçon va d'un raccord au suivant : les petites longueurs à la suite n'en font qu'une", () => {

@@ -512,7 +512,7 @@
     }
     for (const n of r.noeuds) {
       if (!places.has(n.id)) { n.x = decalage; n.y = 0; decalage += 2; }
-      if (n.hauteur == null) n.hauteur = 0;
+      if (n.hauteur == null) n.hauteur = n.type === "source" ? 0.6 : hauteurAxe(r, n.etage);
       delete n.seul;
       if (n.type === "groupe") n.seul = true;
     }

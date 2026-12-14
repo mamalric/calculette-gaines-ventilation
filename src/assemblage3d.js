@@ -150,14 +150,19 @@
     cur.sec = { l: cur.sec.h, h: cur.sec.l };
   }
   /* En colonne, avant de repartir à l'horizontale : la largeur doit se trouver en travers de la nouvelle
-     direction. Un rectangulaire ne se vrille jamais : on l'oriente à sa naissance, sinon on repasse par le rond. */
-  function preparer(ctx, cur, v) {
-    if (Math.abs(cur.u[2]) < 0.7 || Math.abs(v[2]) > 0.7) return;
+     direction. Un rectangulaire ne se vrille jamais : une seule transformation, sur la verticale, amène à la
+     section d'après (cible) tournée comme il faut. Jamais d'aller et retour par le rond. Rend vrai quand la
+     cible est atteinte. */
+  function preparer(ctx, cur, v, cible) {
+    if (Math.abs(cur.u[2]) < 0.7 || Math.abs(v[2]) > 0.7) return false;
     const s = aPlat(v);
-    if (rond(cur.sec)) { cur.s = s; return; }
-    if (cur.sec.l === cur.sec.h || Math.abs(dot(cur.s, s)) > 0.7) return;
-    const sec = cur.sec;
-    transition(ctx, cur, rondDe(sec)); cur.s = s; transition(ctx, cur, sec);
+    if (rond(cur.sec)) { cur.s = s; return false; }
+    if (cur.sec.l === cur.sec.h || Math.abs(dot(cur.s, s)) > 0.7) return false;
+    const vise = cible || cur.sec;
+    // la largeur est encore dans l'autre sens : dans ce repère, la section visée se lit hauteur puis largeur
+    transition(ctx, cur, rond(vise) ? vise : { l: vise.h, h: vise.l });
+    cur.s = s; cur.sec = vise;
+    return !!cible;
   }
 
   /* Partie droite, en longueurs courantes (brides tous les 1,5 m en rectangulaire) */
@@ -226,7 +231,7 @@
     for (let i = 0; i < legs.length; i++) {
       const j = legs[i];
       if (!j.court && dot(j.dir, cur.u) < 0.99) {
-        preparer(ctx, cur, j.dir);
+        if (preparer(ctx, cur, j.dir, fait ? null : cible)) fait = true;
         // le circulaire qui passe en rectangulaire se transforme avant le coude
         if (!fait && rond(cur.sec) && !rond(cible)) passer();
         const suivante = legs[i + 1];

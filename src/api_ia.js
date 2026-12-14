@@ -104,7 +104,7 @@
               rejetVertical: { type: "boolean", description: "Rejet en logement : false si le jet ne peut pas être dirigé vers le haut (+20 Pa, NF DTU 68.3 P1-1-1 § 5.1.11)." },
               logement: { type: "boolean", description: "Nœud en logement : entrée de logement, l'aval est la partie individuelle (4 m/s)." },
               etage: { type: "integer", minimum: 0, description: "Indice du niveau dans parametres.etages." },
-              hauteur: { type: "number", description: "Hauteur au-dessus du plancher, m." },
+              hauteur: { type: "number", description: "Hauteur de l'axe au-dessus du plancher, m. Non donnée sur un réseau tracé : parametres.etages.hg du niveau (2,80 m à défaut), 0,60 m pour un ventilateur." },
               x: { type: "number" }, y: { type: "number" }
             }
           }
@@ -151,13 +151,14 @@
     if (p.etancheite != null) verif(p.etancheite, Object.keys(DON.ETANCHEITE.classes), "parametres.etancheite");
     r.noeuds = Array.isArray(r.noeuds) ? r.noeuds : []; r.troncons = Array.isArray(r.troncons) ? r.troncons : [];
     const ids = new Set();
-    let vmc = false;
+    let vmc = false, sansHauteur = 0;
     for (const n of r.noeuds) {
       if (!n.id) { erreurs.push("Un nœud sans id."); continue; }
       if (ids.has(n.id)) erreurs.push(`Nœud ${n.id} en double.`); ids.add(n.id);
       verif(n.type, ["source", "noeud", "groupe"], `noeuds[${n.id}].type`);
       if (n.etage == null) n.etage = 0;
-      if (n.hauteur == null) n.hauteur = 0;
+      // réseau tracé : sans hauteur donnée, l'axe du niveau, comme à l'outil Tracé (jamais au ras du plancher)
+      if (n.hauteur == null && r.plan) { n.hauteur = n.type === "source" ? 0.6 : charge("./trace.js", "TRACE").hauteurAxe(r, n.etage); sansHauteur++; }
       if (n.type === "source") {
         if (!n.appareil) { n.appareil = "cta"; ajouts.push(`${n.id}.appareil = cta (défaut)`); }
         verif(n.appareil, ENUM_APPAREIL, `noeuds[${n.id}].appareil`);
@@ -175,6 +176,7 @@
       }
       if (n.type === "groupe") n.seul = true;
     }
+    if (sansHauteur) ajouts.push(`hauteur absente sur ${sansHauteur} nœud(s) du réseau tracé : axe des gaines du niveau (parametres.etages.hg, 2,80 m à défaut), ventilateurs à 0,60 m (à vérifier)`);
     const tids = new Set();
     for (const t of r.troncons) {
       if (!t.id) { erreurs.push("Un tronçon sans id."); continue; }

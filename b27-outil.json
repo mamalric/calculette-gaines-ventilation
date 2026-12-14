@@ -545,7 +545,7 @@
           },
           "hauteur": {
            "type": "number",
-           "description": "Hauteur au-dessus du plancher, m."
+           "description": "Hauteur de l'axe au-dessus du plancher, m. Non donnée sur un réseau tracé : parametres.etages.hg du niveau (2,80 m à défaut), 0,60 m pour un ventilateur."
           },
           "x": {
            "type": "number"
@@ -1410,7 +1410,7 @@
           },
           "hauteur": {
            "type": "number",
-           "description": "Hauteur au-dessus du plancher, m."
+           "description": "Hauteur de l'axe au-dessus du plancher, m. Non donnée sur un réseau tracé : parametres.etages.hg du niveau (2,80 m à défaut), 0,60 m pour un ventilateur."
           },
           "x": {
            "type": "number"

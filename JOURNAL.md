@@ -2,6 +2,12 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (pied de colonne et hauteurs par défaut, signalés par la session des notes de calcul)
+
+- Pied de colonne : un rectangulaire qui devait tourner passait par le rond (transformation, col, transformation) avant le coude, inconstructible. Il change maintenant en une seule pièce sur la verticale, droit vers la section d'après tournée comme il faut (`preparer`, `src/assemblage3d.js`). Quand la section ne change pas, c'est une transformation 600 x 200 vers 200 x 600, faces planes.
+- Réseau tracé chargé sans hauteur : l'axe est posé à la hauteur du niveau (`hg`, 2,80 m à défaut), 0,60 m pour un ventilateur, et la valeur prise est signalée (`src/api_ia.js`, `src/trace.js`). Une hauteur 0 écrite reste respectée.
+- Tests passés. Publié en version 6 (`dev` et `main`) à la demande de Marius, confirmée dans la session de la calculette.
+
 ## 2026-12-14 (mise en ligne : synoptique 3D, profil de CTA aux cotes, pilotage de la page)
 
 - Marius demande de commiter, pousser et fusionner pour essayer en ligne. Commit unique sur `dev` pour les deux sessions du jour (mêmes fichiers), `main` avancé sur `dev`.
