@@ -246,7 +246,7 @@
   }
   const opt = (v, lib, cur) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${esc(lib)}</option>`;
   const ACCESSOIRES = [
-    ["clapet", "Clapet coupe-feu"], ["registre", "Registre d'équilibrage"], ["silencieux", "Silencieux"], ["batterie", "Batterie terminale"], ["autre", "Autre"]
+    ["clapet", "Clapet coupe-feu"], ["module", "Module de débit constant"], ["modulev", "Module de débit variable"], ["registre", "Registre d'équilibrage"], ["silencieux", "Silencieux"], ["batterie", "Batterie terminale"], ["autre", "Autre"]
   ];
   function paDefautAccessoire(type) {
     const c = type === "silencieux" ? DON.COMPOSANTS.silencieux : null;
@@ -275,7 +275,7 @@
     h += champ("Coudes à 90°", `<input type="number" min="0" step="1" data-t="coudes90" value="${t.coudesMan ? t.coudesMan.c90 : ""}" placeholder="${calc.c90} (tracé)">`, "coudes") +
       champ("Coudes à 45°", `<input type="number" min="0" step="1" data-t="coudes45" value="${t.coudesMan ? t.coudesMan.c45 : ""}" placeholder="${calc.c45} (tracé)">`, "coudes");
     h += `</div><div class="acc-liste">` + (t.accessoires || []).map((a, i) =>
-      `<div class="acc-ligne"><select data-acc="${i}" data-k="type" aria-label="Accessoire">${ACCESSOIRES.map(([k, l]) => opt(k, l, a.type || "autre")).join("")}</select>` +
+      `<div class="acc-ligne"><select data-acc="${i}" data-k="type" aria-label="Accessoire">${ACCESSOIRES.map(([k, l]) => opt(k, l, window.PIECES3D.genre(a))).join("")}</select>` +
       `<input type="number" min="0" step="1" data-acc="${i}" data-k="pa" value="${a.pa ?? ""}" aria-label="Perte de charge (Pa)" placeholder="Pa"><span class="unite">Pa</span>` +
       `<button type="button" class="bouton-icone petit" data-acc-suppr="${i}" data-ico="corbeille" aria-label="Retirer l'accessoire"></button></div>`).join("") +
       `<button type="button" class="btn sec petit" data-acc-ajout data-ico="plus">Accessoire</button></div><div id="selRes"></div></section>`;
@@ -299,12 +299,50 @@
       return h;
     }
     h += `</div>`;
+    if ((n.appareil || "cta") === "cta") h += `</section><section class="sel-bloc"><h3>Volume et piquages <span class="sel-de">fiche du fabricant</span></h3><p class="hint">${esc(resumeCta(n))}</p>` +
+      `<button type="button" class="btn sec petit" data-cta data-ico="regle">Modifier la CTA</button>`;
     h += `</section><section class="sel-bloc"><h3>Composants <span class="sel-de">pertes internes du ventilateur</span></h3><div class="comp-liste">` +
       (n.composants || []).map((c, i) => `<div class="acc-ligne"><input type="text" data-comp="${i}" data-k="nom" value="${esc(c.nom)}" aria-label="Composant"><select data-comp="${i}" data-k="cote" aria-label="Côté">${opt("soufflage", "soufflage", c.cote)}${opt("extraction", "extraction", c.cote)}</select><input type="number" min="0" step="5" data-comp="${i}" data-k="pa" value="${c.pa ?? ""}" aria-label="Perte (Pa)"><span class="unite">Pa</span><button type="button" class="bouton-icone petit" data-comp-suppr="${i}" data-ico="corbeille" aria-label="Retirer le composant"></button></div>`).join("") +
       `<button type="button" class="btn sec petit" data-comp-ajout data-ico="plus">Composant</button></div><p class="hint">Valeurs par défaut du tableau 11 du FD CEN/TR 16798-4 (pertes ${esc(P().niveauComposants || "normale")}s) ; à remplacer par celles du fabricant.</p>`;
     if (s) h += Object.entries(s.cotes).map(([cote, x]) => `<dl class="det"><dt>Côté ${cote}</dt><dd><b>${fmt(x.q, 0)} m³/h</b> sous <b>${fmt(x.pTotale, 0)} Pa</b></dd><dt>Réseau / composants</dt><dd>${fmt(x.pReseau, 0)} Pa + ${fmt(x.pComposants, 0)} Pa</dd><dt>Puissance absorbée</dt><dd>${x.puissance != null ? fmt(x.puissance / 1000, 2) + " kW" : "-"}${x.classeSfp ? ", " + esc(x.classeSfp) : ""}</dd></dl>`).join("");
     return h;
   }
+  /* ---------------- éditeur de CTA : profil dessiné, piquages posés sur les faces (src/editeur_cta.js) */
+  function resumeCta(n) {
+    const c = window.CTA.lire(n.cta);
+    if (!c) return "CTA non dessinée. Sur chaque piquage : transformation, piège à son, réseau.";
+    const b = window.CTA.boite(c), m = v => fmt(v / 1000, 2);
+    const poses = reseauxDe("cta").filter(r => (c.branches[r] || {}).face).map(r => `${A.RESEAUX[r].nom.toLowerCase()} (${window.CTA.FACES[c.branches[r].face]})`);
+    return `${m(b.x1 - b.x0)} x ${m(b.z1 - b.z0)} m, profondeur ${m(c.profondeur)} m ; ${poses.length ? "posés : " + poses.join(", ") : "piquages placés d'après le tracé"}.`;
+  }
+  // Direction dans laquelle part la gaine tracée de chaque réseau, dans le repère de la vue 3D (y vers le haut du plan)
+  function departCta(n, reseauId) {
+    const t = reseau.troncons.find(u => u.de === n.id && u.reseau === reseauId);
+    if (!t) return { depart: null, taille: "non tracé" };
+    const pts = T.chemin(reseau, t);
+    let depart = null;
+    for (let i = 1; i < pts.length; i++) {
+      const d = [pts[i].x - pts[i - 1].x, pts[i - 1].y - pts[i].y, pts[i].z - pts[i - 1].z], l = Math.hypot(...d);
+      if (l < 0.05) continue;
+      depart = depart || d.map(v => v / l);
+      if (Math.abs(d[2]) / l < 0.7 || l >= 0.9) { depart = d.map(v => v / l); break; }
+    }
+    const s = resultat && resultat.troncons[t.id] && resultat.troncons[t.id].section;
+    return { depart, taille: s ? (s.d ? "Ø " + fmt(s.d, 0) : `${fmt(s.l, 0)} x ${fmt(s.h, 0)}`) : "" };
+  }
+  function ouvrirCta(n) {
+    avant();
+    n.cta = n.cta || {};
+    $("ctaNom").textContent = n.nom || n.id;
+    CHARTE.poserIcones($("dlgCta"));
+    $("dlgCta").showModal();
+    window.EDITEUR_CTA.monter($("ctaCorps"), { cta: n.cta, reseaux: reseauxDe("cta").map(r => ({ id: r, nom: A.RESEAUX[r].nom, couleur: V.COULEURS[r], ...departCta(n, r) })), change: recalculer });
+    CHARTE.poserIcones($("ctaCorps"));
+    recalculer();
+  }
+  $("btnCtaFermer").addEventListener("click", () => $("dlgCta").close());
+  $("dlgCta").addEventListener("close", () => { $("ctaCorps").innerHTML = ""; panneauGarde(); });
+
   function panneau() {
     const el = $("panneau"), sel = trc.sel;
     if (!sel) {
@@ -375,6 +413,8 @@
       el.querySelectorAll("[data-comp-suppr]").forEach(b => b.addEventListener("click", () => { n.composants.splice(Number(b.dataset.compSuppr), 1); recalculer(); panneauGarde(); }));
       const bc = el.querySelector("[data-comp-ajout]");
       if (bc) bc.addEventListener("click", () => { (n.composants = n.composants || []).push({ nom: "Composant", cote: "soufflage", pa: 50 }); recalculer(); panneauGarde(); });
+      const bt = el.querySelector("[data-cta]");
+      if (bt) bt.addEventListener("click", () => ouvrirCta(n));
       const bd = el.querySelector("[data-debit]");
       if (bd) bd.addEventListener("click", () => ouvrirDebit(n));
     }
@@ -589,10 +629,11 @@
   function parametres() {
     const p = P();
     $("pUsage").value = p.usage; $("pCritere").value = p.critere; $("pAmbiance").value = p.ambiance; $("pPerte").value = p.perteCible;
-    $("pForme").value = p.forme; $("pRectangle").value = p.rectangle; $("pSeuil").value = p.seuil; $("pPlat").value = p.plat; $("pDmin").value = p.dmin; $("fMixte").hidden = p.forme !== "mixte"; $("pHauteur").value = p.hauteurMax > 0 ? p.hauteurMax : "";
+    $("pForme").value = p.forme; $("pSeuil").value = p.seuil; $("pPlat").value = p.plat; $("pDmin").value = p.dmin; $("pRapport").value = p.rapportMax; $("pPiqueMax").value = p.piquageRondMax; $("fMixte").hidden = p.forme !== "mixte"; $("pHauteur").value = p.hauteurMax > 0 ? p.hauteurMax : "";
     $("pMateriau").value = p.materiau;
     $("pRayon").innerHTML = SING.RAYONS.map(r => opt(r.id, r.nom, p.rayon || "standard")).join("");
     $("pPiquage").value = Number(p.piquage) === 45 ? "45" : "90";
+    $("pFlex").value = p.flexBouche > 0 ? p.flexBouche : "";
     $("pEtancheite").innerHTML = opt("", "Fuites non comptées", p.etancheite || "") + Object.keys(DON.ETANCHEITE.classes).map(k => opt(k, "Classe " + k, p.etancheite || "")).join("");
     $("pNiveau").value = p.niveauComposants; $("pRendement").value = p.rendement;
     critere();
@@ -610,7 +651,7 @@
       (p.critere === "abaque" ? "Débit admis par section selon l'ambiance, tableaux de l'ancien standard de l'équipe (règle interne)." : p.critere === "perte" ? "Plus petite section dont la perte linéique reste sous la valeur visée." : hab ? "" : "Plus petite section dont la vitesse reste sous la limite du type de tronçon.") +
       (sources().some(n => n.appareil === "vmc") ? " VMC collective : sections du tableau 1 du NF DTU 68.3 P1-1-2 (1 Pa/m), quel que soit ce critère." : "");
   }
-  const lies = { pSeuil: "seuil", pPlat: "plat", pDmin: "dmin", pUsage: "usage", pCritere: "critere", pAmbiance: "ambiance", pPerte: "perteCible", pForme: "forme", pRectangle: "rectangle", pHauteur: "hauteurMax", pMateriau: "materiau", pRayon: "rayon", pPiquage: "piquage", pEtancheite: "etancheite", pNiveau: "niveauComposants", pRendement: "rendement" };
+  const lies = { pSeuil: "seuil", pPlat: "plat", pDmin: "dmin", pRapport: "rapportMax", pPiqueMax: "piquageRondMax", pUsage: "usage", pCritere: "critere", pAmbiance: "ambiance", pPerte: "perteCible", pForme: "forme", pHauteur: "hauteurMax", pMateriau: "materiau", pRayon: "rayon", pPiquage: "piquage", pFlex: "flexBouche", pEtancheite: "etancheite", pNiveau: "niveauComposants", pRendement: "rendement" };
   for (const [id, k] of Object.entries(lies)) $(id).addEventListener($(id).tagName === "SELECT" ? "change" : "input", e => {
     const v = e.target.value;
     P()[k] = e.target.type === "number" || k === "piquage" ? (v === "" ? 0 : Number(v) || 0) : (k === "etancheite" && !v ? null : v);
@@ -789,6 +830,7 @@
       azimut: $("v3Angle").value === "auto" ? "auto" : Number($("v3Angle").value), ecart: Number($("v3Ecart").value), grossir: Number($("v3Grossir").value),
       numeros: $("v3Numeros").checked, sections: $("v3Sections").checked, niveaux: $("v3Sols").checked };
   }
+  let vueCourante = null;
   function vue3D() {
     const sel = $("v3Niveau"), cur = sel.value;
     sel.innerHTML = `<option value="">Tous les niveaux</option>` + P().etages.map((e, i) => `<option value="${i}">${esc(e.nom)}</option>`).join("");
@@ -798,7 +840,8 @@
       // au-delà de 200 tronçons à l'écran, les numéros couvrent le dessin : on choisit un niveau, ou les planches
       const o = options3D(), nb = reseau.troncons.filter(t => { const x = resultat && resultat.troncons[t.id]; if (!x || (o.reseaux && !o.reseaux.includes(x.reseau))) return false; return o.etage == null || [t.de, t.vers].some(i => ((noeud(i) || {}).etage || 0) === o.etage); }).length;
       const trop = o.numeros && nb > 200;
-      const r = V.rendu(reseau, resultat, { ...o, numeros: o.numeros && !trop, sections: o.sections && !trop, largeur: L, hauteur: H, police: 11, interactif: true });
+      const r = V.rendu(reseau, resultat, { ...o, numeros: o.numeros && !trop, sections: o.sections && !trop, largeur: L, hauteur: H, police: 11, interactif: true, res: Math.min(3, 1.5 * (window.devicePixelRatio || 1)) });
+      vueCourante = { choisir: r.choisir, L, H };
       svg.setAttribute("viewBox", `0 0 ${L} ${H}`);
       svg.innerHTML = r.svg || `<text x="${L / 2}" y="${H / 2}" text-anchor="middle" font-size="14" fill="#777">Tracez un réseau pour le voir en volume.</text>`;
       $("v3Info").textContent = trop ? `${nb} tronçons à l'écran : les numéros sont masqués. Choisir un niveau pour les lire, ou imprimer les planches.` : r.manques ? `${r.manques} numéros sans place à cette échelle : ils sont répartis sur les planches.` : "";
@@ -811,17 +854,48 @@
     svg.style.display = voulu ? "" : "none";
     if (!voulu || $("onglet-reseau").hidden) return;
     const L = svg.clientWidth || 320, H = svg.clientHeight || 220;
-    const r = V.rendu(reseau, resultat, { largeur: L, hauteur: H, police: 9, numeros: false, azimut: "auto", ecart: 1.6, grossir: 1.5 });
+    const r = V.rendu(reseau, resultat, { largeur: L, hauteur: H, police: 9, numeros: false, azimut: "auto", ecart: 1.6, grossir: 1.5, res: 2 });
     svg.setAttribute("viewBox", `0 0 ${L} ${H}`);
     svg.innerHTML = r.svg;
   }
   for (const id of ["v3Reseaux", "v3Niveau", "v3Angle", "v3Ecart", "v3Grossir", "v3Numeros", "v3Sections", "v3Sols"]) $(id).addEventListener("change", vue3D);
   $("voirApercu").addEventListener("change", apercu3D);
-  $("vue3d").addEventListener("click", e => { const g = e.target.closest("[data-t]"); if (g) voir({ type: "troncon", id: g.dataset.t }); });
+  // clic : sur un numéro, ou sur une pièce de la vue
+  $("vue3d").addEventListener("click", e => {
+    const g = e.target.closest("[data-t]");
+    let id = g && g.dataset.t;
+    if (!id && vueCourante) {
+      const c = $("vue3d").getBoundingClientRect(), k = Math.min(c.width / vueCourante.L, c.height / vueCourante.H);
+      id = vueCourante.choisir((e.clientX - c.left - (c.width - vueCourante.L * k) / 2) / k, (e.clientY - c.top - (c.height - vueCourante.H * k) / 2) / k);
+    }
+    if (id) voir({ type: "troncon", id });
+  });
+  // Plein écran : la même scène, qu'on tourne et zoome à la main ; les filtres choisis là-bas restent sur la page
+  function pleinEcran() {
+    if (!resultat || !reseau.troncons.length) { message("Rien à montrer : tracez d'abord le réseau."); return; }
+    let filtres = false;
+    const ok = window.VISIONNEUSE3D.ouvrir({
+      scene: () => V.scene(reseau, resultat, options3D()),
+      listes: { reseaux: $("v3Reseaux"), niveau: $("v3Niveau") },
+      filtrer: (r, n) => { $("v3Reseaux").value = r; $("v3Niveau").value = n; filtres = true; },
+      ferme: () => { if (filtres) vue3D(); },
+      surTroncon: id => voir({ type: "troncon", id }),
+      azimut: options3D().azimut
+    });
+    if (!ok) message("Ce navigateur n'a pas WebGL 2 : la vue plein écran n'est pas disponible.");
+  }
+  $("bPlein").addEventListener("click", pleinEcran);
   const secCourte = s => s ? (s.d ? "Ø" + s.d : s.l + "x" + s.h) : "-";
   // Planches A3 et tableau des tronçons, dans un nouvel onglet à imprimer
   function planches() {
     if (!resultat || !reseau.troncons.length) { message("Rien à imprimer : tracez d'abord le réseau."); return; }
+    // l'onglet s'ouvre tout de suite (sinon le navigateur le bloque), les volumes se calculent ensuite
+    const w = window.open("", "_blank");
+    if (!w) { message("Le navigateur a bloqué l'onglet : autorisez les fenêtres pour cette page."); return; }
+    w.document.write("<!doctype html><meta charset=\"utf-8\"><title>Planches</title><p style=\"font:16px Calibri,sans-serif;padding:2em\">Préparation des planches...</p>");
+    setTimeout(() => ecrirePlanches(w), 60);
+  }
+  function ecrirePlanches(w) {
     const o = options3D(), feuilles = V.planches(reseau, resultat, { affaire: reseau.affaire, azimut: o.azimut, grossir: o.grossir });
     const pages = feuilles.map(p => `<section class="page">${p.svg}</section>`);
     for (const g of V.GROUPES) {
@@ -832,8 +906,7 @@
         pages.push(`<section class="page tableau"><h1>${esc((reseau.affaire || {}).projet || reseau.projet || "Réseaux aérauliques")}</h1><h2>Tronçons : ${esc(g.titre.toLowerCase())}</h2><div class="colonnes">${cols.map(c => `<table><thead><tr><th>N°</th><th>Réseau</th><th>Section</th><th>m³/h</th><th>m/s</th><th>m</th><th>Pa</th></tr></thead><tbody>${c.map(l => `<tr>${l.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`).join("")}</div></section>`);
       }
     }
-    const w = window.open("", "_blank");
-    if (!w) { message("Le navigateur a bloqué l'onglet : autorisez les fenêtres pour cette page."); return; }
+    w.document.open();
     w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc((reseau.affaire || {}).projet || "Synoptique aéraulique")} : synoptique 3D</title><style>
       @page{size:A3 landscape;margin:0}body{margin:0;background:#777;font-family:Calibri,'Segoe UI',Arial,sans-serif}
       .page{width:420mm;height:296.6mm;margin:8px auto;background:#fff;overflow:hidden;break-after:page}.page>svg{display:block;width:100%;height:100%}
@@ -892,9 +965,10 @@
     n.tableau(["Donnée", "Valeur", "Origine"], [
       ["Bâtiment", hab ? "Habitation" : "Tertiaire ou autre usage", "programme"],
       ["Critère de dimensionnement", crit + (vmcs.length ? " ; VMC collective : tableau 1 du NF DTU 68.3 P1-1-2, 1 Pa/m au plus" : ""), vmcs.length ? "choix de l'ingénieur ; NF DTU 68.3 P1-1-2 § 5.1.1" : "choix de l'ingénieur"],
-      ["Forme par défaut", A.NOM_FORME[p.forme] + (p.forme !== "circulaire" ? (p.rectangle === "plate" ? ", la plus plate admise" : ", la plus compacte") : ""), "choix du projet"],
+      ["Forme par défaut", A.NOM_FORME[p.forme], "choix du projet"],
       ["Hauteur disponible", p.hauteurMax > 0 ? fmt(p.hauteurMax, 0) + " mm" : "sans limite", "plans"],
       ["Piquages des tés", textePiquages(), "choix du projet"],
+      ...(p.flexBouche > 0 ? [["Flexible de raccordement des bouches", `${fmt(p.flexBouche, 1)} m au bout de chaque antenne, pris sur sa longueur, sans majoration pour coude ; jusqu'à ${fmt(Math.max(p.flexBouche, p.flexBoucheMax || 2), 1)} m quand la bouche est à une autre hauteur que la gaine`, "hypothèse de calcul ; NF DTU 68.3 P1-1-1 § A.3.5.1"]] : []),
       ["Masse volumique de l'air", "1,2 kg/m³", "NF DTU 68.3 P1-1-1 § A.1"],
       ["Étanchéité des réseaux", p.etancheite ? "classe " + p.etancheite : "fuites non comptées", "choix du projet"],
       ["Pertes des composants par défaut", { faible: "faibles", normale: "normales", importante: "importantes" }[p.niveauComposants], "FD CEN/TR 16798-4, tableau 11"],
@@ -990,7 +1064,9 @@
     return L.join("\n");
   }
   const APROPOS = {
-    versions: [{ v: "v4", date: "2026-12-14", titre: "Tracé sur plan et synoptique 3D",
+    versions: [{ v: "v5", date: "2026-12-14", titre: "Synoptique 3D : raccords et organes",
+        texte: "CTA : un éditeur où l'on dessine son profil, avec vue en trois dimensions, et où l'on pose les quatre piquages sur les faces ; reprise en vert, soufflage en magenta, air neuf en bleu ; sur chaque piquage, transformation, piège à son puis réseau, au dessin comme au calcul. Sections : en circulaire puis rectangulaire, la section la plus compacte (l'option \"la plus plate admise\" est retirée), 1:3 au plus entre les côtés, assez haute pour les piquages ronds jusqu'au Ø355, et, une fois en rectangulaire, rectangulaire jusqu'au ventilateur. Dessin : le conduit principal est celui qui porte le plus de débit, les départs se rangent selon leur destination, un rectangulaire reste à plat. Les raccords viennent d'une bible paramétrique calée sur les normes (NF EN 1506 en circulaire, NF EN 1505 en rectangulaire), consultable sur la page bible.html : aucune pièce hors de ses cotes n'est dessinée. Les accessoires saisis sont dessinés : clapet coupe-feu, module de débit constant ou variable, silencieux, registre, batterie. Flexible de 1 m à chaque bouche, à la longueur réelle de sa courbe quand la bouche est plus basse, jusqu'à 2 m au plus, compté dans la perte de charge. Reprise, extraction et rejet sont dessinés sous le soufflage ; rendu à profondeur exacte. La vue se met en plein écran pour la tourner, la déplacer et zoomer, et un clic sur une pièce donne sa fiche (tronçon, nom, cotes)." },
+      { v: "v4", date: "2026-12-14", titre: "Tracé sur plan et synoptique 3D",
         texte: "Le synoptique est remplacé par le tracé sur fond de plan (PDF ou image), niveau par niveau : gaines à leur largeur, colonnes, bouches avec antenne tirée seule ; longueurs, coudes et passage direct des tés lus sur le tracé. Règle de sections circulaire puis rectangulaire plate. Vue 3D du réseau seul et planches A3 aux tronçons numérotés." },
       { v: "v3", date: "2026-12-13", titre: "Piquages à 45°",
         texte: "Piquages à 90° ou à 45°, au choix pour le projet et tronçon par tronçon : en divergence (soufflage, rejet), formule du § A.3.2.4 en conduit circulaire et colonne 45° du tableau A.11 en rectangulaire ; en confluence (reprise, extraction, air neuf), les pertes à 90° sont conservées." },
@@ -1002,7 +1078,7 @@
     methode: `<p><b>Pertes linéaires.</b> En logement, relation du NF DTU 68.3 P1-1-1 § A.2.1 (k = 3·10⁶ pour les conduits lisses, 5·10⁶ en béton, 9·10⁶ en flexible). Ailleurs, Colebrook-White avec une rugosité équivalente de ${fmt(A.CALAGE.eps * 1000, 3)} mm, calée sur cette relation : aucun texte ne donne la rugosité d'une gaine. Diamètre hydraulique pour les sections non circulaires (§ A.2.2).</p>
       <p><b>Pertes singulières.</b> Coefficients ζ de l'annexe A : coudes, tés en divergence (soufflage, rejet) ou en confluence (reprise, extraction, air neuf), élargissements et rétrécissements, passages du rectangulaire au circulaire ; conduits flexibles par la formule majorante du § A.3.5.1.</p>
       <p><b>Piquages à 45°.</b> Ils ne changent que la branche piquée d'une divergence : ζ = A' (1 + (v1/v)² - 2 (v1/v) cos α) du § A.3.2.4 en conduit circulaire (appliqué aussi à diamètres égaux, cas que le texte n'écrit qu'à 90°), colonne 45° du tableau A.11 en rectangulaire. Le piquage circulaire sur conduit rectangulaire (§ A.3.4.3) n'est donné que droit. En confluence, les formules à 45° du § A.3.2.3 telles qu'imprimées sont douteuses : les pertes à 90° sont conservées et signalées.</p>
-      <p><b>Sections.</b> Diamètres de la NF EN 1506, côtés de la NF EN 1505 (rapport 4 au plus), oblongs et débits admis par section de l'ancien standard (NR 30, NR 40, industriel). Hauteur disponible : la section ne la dépasse pas.</p>
+      <p><b>Sections.</b> Diamètres de la NF EN 1506, côtés de la NF EN 1505 (rapport des côtés de 1:3 au plus par défaut), oblongs et débits admis par section de l'ancien standard (NR 30, NR 40, industriel). Hauteur disponible : la section ne la dépasse pas.</p>
       <p><b>VMC collective.</b> NF DTU 68.3 P1-1-2 : débit foisonné de chaque bouche temporisée selon le nombre de bouches temporisées de sa colonne (NF DTU 68.3 P1-1-1 § 5.1.8), fuites de 12 % (5 % avec des accessoires à joints) au droit de chaque bouche, sections du tableau 1 (1 Pa/m). La dépression de l'extracteur est encadrée aux débits maximal et minimal par les inégalités du § B.3.4, pour les bouches la plus défavorisée et la plus favorisée de chaque modèle, tirage thermique compris (§ 5.1.9.2).</p>
       <p><b>Ventilateur.</b> Pression totale = circuits les plus défavorisés de chaque côté + composants internes (tableau 11 du FD CEN/TR 16798-4 par défaut). Puissance absorbée et classe SFP selon la NF EN 16798-3 (§ 9.5, tableau 16).</p>`,
     sources: [
@@ -1022,16 +1098,16 @@
     ambiance: { titre: "Ambiance", texte: "<p>Courbe de bruit visée dans les locaux desservis : NR 30 (dite ISO 30) pour les locaux calmes, NR 40 pour les autres, industriel pour les locaux techniques. Le tableau donne le débit admis par section pour chacune.</p>" },
     perte: { titre: "Perte linéique visée", texte: "<p>Perte de charge par mètre de gaine droite à ne pas dépasser, en Pa/m. Valeur de l'ingénieur : aucun texte ne la fixe.</p>" },
     forme: { titre: "Forme", texte: "<p>Circulaire (NF EN 1506), rectangulaire (NF EN 1505), oblong (sections de l'ancien standard) ou flexible (conduit de liaison, formule majorante du NF DTU 68.3 P1-1-1 § A.3.5.1, 2 m de plus par coude).</p>" },
-    rectangle: { titre: "Section choisie", texte: "<p><b>La plus compacte</b> : la plus petite section qui convient. <b>La plus plate admise</b> : la moins haute qui convient, pour passer en faux plafond, sans dépasser un rapport de 4 entre les côtés.</p>" },
     hauteur: { titre: "Hauteur disponible", texte: "<p>Hauteur que la gaine ne doit pas dépasser (plénum de faux plafond), en mm. Vide : sans limite. Sur un tronçon, elle remplace celle du projet.</p>" },
     materiau: { titre: "Conduits", texte: "<p>Coefficient k de la relation des pertes linéaires du NF DTU 68.3 P1-1-1 § A.2.1 : conduits en tôle spiralée, agrafée et autres conduits lisses, ou béton. Les conduits flexibles se choisissent comme forme, tronçon par tronçon.</p>" },
     rayon: { titre: "Coudes", texte: "<p>Géométrie des coudes comptés sur les tronçons, qui fixe leur coefficient ζ dans les tableaux de l'annexe A du NF DTU 68.3 P1-1-1.</p>" },
+    flexBouche: { titre: "Flexible aux bouches", texte: "<p>Longueur de conduit flexible au bout de chaque antenne qui aboutit à une bouche : 1 m par défaut, 0 pour aucun. Il va jusqu'à 2 m quand la géométrie l'impose. Il est compté droit, sans les 2 m que le DTU ajoute par coude : hypothèse retenue, le flexible servant justement à prendre la courbe. Quand la bouche a une autre hauteur que la gaine (hauteur de l'axe, d'au moins 0,1 m d'écart), la longueur est celle de la courbe réelle jusqu'à elle, au rayon de 1,5 diamètre ; si elle dépasse 2 m, la gaine rigide parcourt le reste de la descente, ce qui est signalé. La longueur est prise sur la longueur tracée, dessinée en flexible et calculée par la formule majorante du NF DTU 68.3 P1-1-1 § A.3.5.1.</p><p>En VMC, le NF DTU 68.3 limite les flexibles à 2 m par bouche desservie en habitat collectif (P1-1-2 § 7.4.4, P1-1-4 § 5.1.1.1), à 3 m en maison individuelle en double flux (P1-1-4 § 5.1.1.2).</p>" },
     piquage: { titre: "Piquages", texte: "<p>Angle du piquage à l'origine d'un tronçon qui quitte la ligne droite : 90° (piquage droit) ou 45°. Le réglage du projet vaut pour tous ; un tronçon peut porter le sien.</p><p>Le 45° réduit la perte de la branche piquée au soufflage et au rejet (NF DTU 68.3 P1-1-1, § A.3.2.4 et tableau A.11). En reprise, extraction et air neuf, les pertes à 90° sont conservées : les formules à 45° du § A.3.2.3 sont douteuses. Un piquage circulaire sur conduit rectangulaire n'est donné que droit.</p><p>Des piquages à 45° retenus au calcul sont à prescrire au CCTP et à reporter sur les plans.</p>" },
     etancheite: { titre: "Classe d'étanchéité", texte: "<p>Classe visée pour les réseaux. Le débit de fuite de chaque tronçon (facteur de fuite de la classe, sous la pression du tronçon, multiplié par sa surface) s'ajoute aux débits. Sans classe, les fuites ne sont pas comptées.</p>" },
     niveau: { titre: "Pertes des composants", texte: "<p>Niveau des pertes de charge par défaut des bouches, prises d'air, rejets et composants (FD CEN/TR 16798-4, tableau 11 : faibles, normales, importantes). La valeur du fabricant, quand on l'a, se saisit sur l'élément.</p>" },
     rendement: { titre: "Rendement global", texte: "<p>Rendement du ventilateur et de son moteur, pour la puissance absorbée P = qv Δp / η. Hypothèse à remplacer par la valeur du fabricant.</p>" },
     longueurTrace: { titre: "Longueur", texte: "<p>Lue sur le tracé : parties horizontales et dénivelées. Une valeur saisie la remplace (tronçon non tracé à l'échelle, réseau saisi sans plan).</p>" },
-    mixte: { titre: "Circulaire puis plate", texte: "<p>Circulaire jusqu'au diamètre seuil ; au-delà, rectangulaire la plus plate dans la hauteur indiquée (rapport des côtés de 4 au plus). Les colonnes restent circulaires. Quand aucune section ne tient dans la hauteur, la suivante est prise et signalée.</p>" },
+    mixte: { titre: "Circulaire puis rectangulaire", texte: "<p>Circulaire jusqu'au diamètre seuil ; au-delà, rectangulaire la plus compacte dans la hauteur indiquée, au rapport des côtés limité (1:3 : règle d'usage, les tableaux de la NF EN 1505 vont à 1:4). En remontant d\'une bouche vers le ventilateur, une fois en rectangulaire on y reste, colonnes comprises ; les autres colonnes restent circulaires. Quand aucune section ne tient dans la hauteur, la suivante est prise et signalée.</p><p>Un rectangulaire qui reçoit un piquage rond est au moins assez haut pour lui et son collet (NF EN 1505, figure 7), sur toute la longueur de même section ; au-delà du diamètre indiqué, le piquage se transforme.</p>" },
     reseau: { titre: "Réseau", texte: "<p>Chaque départ du ventilateur est un réseau : soufflage et rejet (l'air s'éloigne du ventilateur, divergences aux tés), reprise, extraction et air neuf (l'air y revient, confluences). Les tronçons en aval prennent le réseau de leur départ.</p>" },
     coudes: { titre: "Coudes", texte: "<p>Lus sur le tracé (45 ou 90°), coude au pied et en tête de colonne compris. Une valeur saisie remplace le tracé. Leur ζ suit la géométrie choisie dans les hypothèses.</p>" },
     debit: { titre: "Débit de la bouche", texte: "<p>Débit soufflé ou repris par la bouche, en m³/h. Le bouton Aide le calcule selon le local (arrêté du 24 mars 1982 en logement, règlement sanitaire départemental ou Code du travail ailleurs).</p>" },

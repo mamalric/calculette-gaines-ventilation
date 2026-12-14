@@ -2,6 +2,44 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (règles R23 et R26 à R31 codées : sections et dessin des raccords)
+
+- Relevé de Marius sur les captures du réseau d'essai, classé par cause, puis validé : "la plus plate possible" supprimée ; partie droite d'au moins une fois le diamètre et 200 mm ; piquage transformé au-delà du Ø355, seuil réglable par projet.
+- Sections (le calcul change) : la plus compacte, jamais plus haute que large, 1:3 au plus (`rapportMax`) ; hauteur au moins égale au piquage rond reçu plus 20 mm, sur la longueur de même section (`piquageRondMax` 355) .
+- Dessin : tronc au plus gros débit (à 5 % près, celui qui file droit, sinon celui qui va le plus loin) ; piquage du côté de sa destination ; rectangulaire né à plat, plus de section vrillée (passage par le rond) ; longueurs de même section réunies ; longueur droite minimale.
+- Réseau d'essai, avant puis après : droits de moins de 10 cm 186 puis 2 ; droits sur chant 13 puis 0 ; raccords traversés à plus de 7 m/s 4 puis 0 ; rectangulaires au-delà de 1:3 20 puis 0 ; soufflage 781 puis 741 Pa. 200 réseaux au hasard : traversées 79 puis 66, aucune pièce refusée.
+- Tests : 24 aéraulique, 21 tracé, 5 catalogue, 14 IA, 10 VMC ; 400 réseaux au hasard calculés sans erreur ; page vérifiée sans écran (vue, plein écran, planches, note).
+- Option "la plus plate admise" retirée partout (demande de Marius) : un projet enregistré qui la portait passe à la plus compacte.
+- Règle de Marius, qui remplace le seuil de 6 m (R30 réécrite, `rectCourt` retiré) : en remontant d'une bouche vers la centrale, une fois en rectangulaire on y reste, colonnes comprises. Réseau d'essai : aucun retour au rond (calcul et dessin), 43 tronçons rectangulaires, soufflage 779 Pa.
+- Éditeur de CTA refait à la demande de Marius (saisie trop longue) : profil dessiné sur une grille de 250 mm, profondeur, vue 3D tournante, piquages posés au clic sur les faces (plusieurs par face), flèches montrant où part chaque gaine, pivot sur le plan (`src/cta.js`, `src/editeur_cta.js`). Chaque gaine part de sa face, contourne le caisson et rejoint son tracé ; transformation puis piège à son au piquage.
+- Couleurs des réseaux (Marius) : soufflage magenta, reprise vert, air neuf bleu ; rejet et extraction inchangés.
+- Boucles introduites par la règle du tronc corrigées : à section égale le conduit droit reste le principal ; une bouche dans l'axe se pique à l'opposé du virage.
+- Reste : traversées entre soufflage et reprise superposés au même endroit du tracé (R20). Commité et poussé sur `dev` à la demande de Marius ; rien sur `main`.
+
+## 2026-12-14 (bible des raccords et règles d'usage)
+
+- Flexible aux bouches : 1 m par défaut à chaque bouche (hypothèse de Marius), compté droit, sans les 2 m par coude du NF DTU 68.3 P1-1-1 § A.3.5.1. L'exemple passe de 698 à 699 Pa au soufflage et de 481 à 482 Pa à l'extraction. Un réseau enregistré avec 0 le garde.
+- Flexible au plus fin (formule du DTU gardée, choix de Marius) : quand la bouche d'une antenne tracée a une autre hauteur que la gaine, longueur développée d'une courbe en S au rayon de 1,5 diamètre (hypothèse : piquage latéral du plénum), sans coude rigide ; alerte au-delà de la longueur admise ; sinon 1 m.
+- Demande de Marius : plus aucune pièce ni raccordement irréalisable ; une bible paramétrique des pièces comme seule source, puis des règles d'usage écrites en français et traduites en code.
+- `src/catalogue.js` : 25 pièces (NF EN 1505 et 1506, formules, tableaux de combinaisons, niveaux normalisée, complémentaire, sur mesure, refusée). `bible.html` les montre et les règle ; `src/regles.js` porte les règles numérotées, à valider.
+- Vue 3D branchée sur la bible (demande de Marius) : `src/assemblage3d.js` pose les pièces du catalogue bout à bout, chaque partie droite visant son point tracé ; une pièce ne se déforme jamais, la gaine s'allonge ; une bouche se raccorde par gaine rigide, flexible et plénum, sans coude ; reprise, extraction et rejet sous le soufflage ; un décroché de moins de 30 cm est absorbé.
+- Mesure avant et après, sur le réseau d'essai : traversées de gaines 114 puis 11, pièces hors bible 0, pièces refusées 0 ; sur 200 réseaux tirés au hasard : traversées 138 puis 79, pièces refusées 0, 26 départs plus gros que le conduit signalés et agrandis avant le piquage.
+- Reste : les 11 traversées du réseau d'essai, près des colonnes et du caisson ; le dessin absorbe des décrochés que le calcul compte encore comme des coudes.
+- Demande de Marius, pour faire ses captures de ce qui cloche : vue 3D en plein écran (bouton au-dessus du synoptique), qu'on tourne, déplace et zoome ; un clic sur une pièce donne sa fiche (tronçon, nom, cotes). La scène de `src/vue3d.js` est partagée avec la vue d'image et les planches.
+- Décision de Marius : flexible de 1 m par défaut, jusqu'à 2 m si la géométrie l'impose (`flexBoucheMax`) ; au-delà, la gaine rigide parcourt le reste de la descente, au calcul comme au dessin (information, pas une alerte). R01 réécrite.
+- Longueur de flexible dans les textes : 2 m par bouche en habitat (NF DTU 68.3 P1-1-2 § 7.4.4, P1-1-4 § 5.1.1.1 et 7.4.4), 3 m avec deux coudes au plus en maison individuelle double flux (P1-1-4 § 5.1.1.2) ; en ERP, pour un flexible M1 reliant des terminaux dans le même local, 6 m, et 3 m aux diamètres intérieurs de 315 mm et plus (arrêté du 25 juin 1980, art. CH 32 § 1, rédaction du 29 juillet 2025).
+- Défaut de la vue précédente (bouts des coudes inclinés de 14 mm sur un Ø250) disparu avec le branchement.
+- Avant toute mise en ligne : les tableaux de combinaisons viennent de normes sous licence, à trancher.
+
+## 2026-12-14 (synoptique 3D : raccords, organes et bugs de tracé)
+- Retour de Marius sur les vues du réseau d'essai : rendu à améliorer (flexibles, raccords, tés, culottes, transformations, modules, clapets coupe-feu), conformité à la norme, bugs de tracé.
+- Causes trouvées : le tri des faces "à la peinture" faisait traverser le caisson par les gaines ; les quatre réseaux partaient du même point ; soufflage et reprise superposés au tracé se mélangeaient ; une dérivation était deux coudes croisés ; aucun accessoire n'était dessiné.
+- Nouveau rendu à profondeur par pixel (`src/rendu3d.js`) et bibliothèque de pièces (`src/pieces3d.js`) : coude, té, piquage droit ou à 45°, culotte, transformation, bouchon, brides, flexible, clapet coupe-feu, module de débit, silencieux, registre, batterie, bouche, grille, caisson. Raccords circulaires d'après les exemples de la NF EN 1506 (septembre 2007) ; les symboles de la NF EN 12792 (décembre 2003) valent pour les schémas, pas pour cette vue.
+- Ajouté : réglage "Flexible aux bouches" (0 par défaut), compté par la formule du NF DTU 68.3 P1-1-1 § A.3.5.1 et cité dans la note ; types d'accessoires module de débit constant et variable.
+- Vérifié : 12, 21, 10 et 14 tests ; page dans un Edge sans fenêtre (vue 3D, clic sur une pièce, planches en 5 s pour 16 feuilles, note) ; planche des 20 pièces à faire valider. Rien de commité ni publié.
+- Retours de Marius sur la version locale, corrigés : des raccords qui n'existent pas (deux colonnes fondues en une puis séparées sur 20 cm ; dans ma reconstruction d'essai, des colonnes redescendant à travers la CTA) ; un module de débit constant est une cartouche dans la gaine, sans boîtier ni moteur (bague de couleur seule) ; entre circulaire et rectangulaire, une seule pièce de transformation : le conduit garde sa forme s'il la garde après le raccord (seul le piquage se transforme), et se transforme avant s'il repart dans l'autre.
+- Aussi : colonnes d'une même trémie dessinées côte à côte ; petite branche à côté d'un gros coude en piquage sur une longueur droite ; décrochés de moins de 30 cm absorbés et parties droites trop courtes allongées pour le dessin ; coude vertical cintré sur la hauteur. 14 tests sur le tracé.
+
 ## 2026-12-14 (jalon 1 du tracé sur plan codé et vérifié)
 - Accord de Marius pour coder et pour télécharger la bibliothèque des PDF : pdf.js 6.5.438 (Apache 2.0, paquet `pdfjs-dist` du registre npm, empreinte sha512 vérifiée), dans `src/vendor/` avec ses décodeurs d'images et ses polices de base.
 - Écrit : `src/trace.js` (modèle), `src/traceur.js` (plan), `src/fonds.js` (PDF et images), `src/vue3d.js` (volume et planches A3), page refaite autour (onglets Tracé et Vue 3D), règle `forme: "mixte"` au moteur, schéma IA et `llms.txt`, `tests/test_trace.js`. `src/synoptique.js` supprimé.

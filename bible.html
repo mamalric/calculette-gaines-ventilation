@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bible des raccords de ventilation</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
+<link rel="stylesheet" href="src/style.css?v=1">
+<link rel="stylesheet" href="src/bible.css?v=1">
+<script>try{var t=localStorage.getItem('calculette_gv_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
+</head>
+<body>
+
+<header>
+  <span class="logo" data-ico="regle" data-ico-taille="20"></span>
+  <div class="titre">
+    <h1>Bible des raccords de ventilation</h1>
+    <span class="sub">Les seules pièces que la vue 3D a le droit de fabriquer, selon les NF EN 1505 (octobre 1998) et NF EN 1506 (septembre 2007)</span>
+  </div>
+  <span class="espace"></span>
+  <div class="actions">
+    <button type="button" class="bouton-icone" id="btnTheme" aria-label="Changer de thème"></button>
+  </div>
+  <nav class="onglets" role="tablist" aria-label="Parties de la bible">
+    <button type="button" role="tab" data-onglet="pieces" id="tab-pieces" data-ico="couches">Pièces</button>
+    <button type="button" role="tab" data-onglet="regles" id="tab-regles" data-ico="tableau">Règles d'usage</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="onglet" data-onglet="pieces" role="tabpanel" aria-labelledby="tab-pieces">
+    <div class="bible">
+      <div id="galerie"></div>
+      <div class="panel fiche">
+        <h2 id="nom"></h2>
+        <div class="body">
+          <div id="vue" class="vue" title="Glisser pour tourner la pièce"></div>
+          <div class="points-de-vue">
+            <button type="button" class="btn sec petit" data-az="piece">De trois quarts</button>
+            <button type="button" class="btn sec petit" data-az="0" data-el="89.9">Dessus</button>
+            <button type="button" class="btn sec petit" data-az="0" data-el="0">Côté</button>
+          </div>
+          <div id="verdict"></div>
+          <div id="reglages" class="reglages"></div>
+          <h3>Cotes (mm)</h3>
+          <table class="res" id="cotes"></table>
+          <h3>Ce qui la définit</h3>
+          <ul class="hyp" id="formules"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="onglet" data-onglet="regles" role="tabpanel" aria-labelledby="tab-regles" hidden>
+    <div class="panel">
+      <h2>Règles d'usage</h2>
+      <div class="body">
+        <p>Le catalogue dit ce qui se fabrique, ces règles disent comment on s'en sert. Corrige, retire ou ajoute par leur numéro : elles seront ensuite traduites en code, une par une, sous le même numéro.</p>
+        <div class="table-defile"><table class="res regles" id="regles"></table></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="src/charte.js?v=1"></script>
+<script src="src/pieces3d.js?v=3"></script>
+<script src="src/rendu3d.js?v=1"></script>
+<script src="src/catalogue.js?v=4"></script>
+<script src="src/regles.js?v=6"></script>
+<script src="src/bible.js?v=1"></script>
+</body>
+</html>

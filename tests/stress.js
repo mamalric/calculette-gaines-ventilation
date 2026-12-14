@@ -37,7 +37,7 @@ function reseauAuHasard() {
   troncons.forEach((t, i) => { if (i % 5 === 2) t.piquage = 45; else if (i % 7 === 3) t.piquage = 90; });
   const parametres = {
     piquage: k % 2 ? 45 : 90, usage: choix(["habitation", "tertiaire"]), critere: choix(["abaque", "vitesse", "perte"]), ambiance: choix(["nr30", "nr40", "industriel"]),
-    forme: choix(["circulaire", "rectangulaire", "oblong"]), rectangle: choix(["compacte", "plate"]), etancheite: choix([null, "A", "B", "C", "D"]),
+    forme: choix(["circulaire", "rectangulaire", "oblong"]), etancheite: choix([null, "A", "B", "C", "D"]),
     rayon: choix(["standard", "moyen", "court", "vif"]), niveauComposants: choix(["faible", "normale", "importante"]), etages
   };
   return { parametres, noeuds, troncons };

@@ -23,6 +23,7 @@
   const charge = (fichier, global) => { if (racine && racine[global]) return racine[global]; try { return enNode ? require(fichier) : null; } catch (e) { return null; } };
   const DON = charge("./donnees.js", "DONNEES_GV");
   const SING = charge("./singularites.js", "SINGULARITES_GV");
+  const CAT = charge("./catalogue.js", "CATALOGUE");   // cotes des pièces, dont la courbe du flexible
 
   const SOURCE = "NF DTU 68.3 P1-1-1 (juin 2013), annexe A (normative)";
   const RHO = 1.2;                       // kg/m3, NF DTU 68.3 P1-1-1 § A.1 (dans tous les cas)
@@ -225,20 +226,20 @@
   }
   const NOM_AMBIANCE = { nr30: "NR 30", nr40: "NR 40", industriel: "industriel" };
 
-  /* Section proposée : la plus petite qui tient (aire, puis périmètre) ; en rectangulaire "plate",
-     la moins haute qui tient (puis la moins large), sans dépasser le rapport de côtés de 4 des
-     tableaux de la NF EN 1505. */
+  /* Section proposée : la plus petite qui tient (aire, puis périmètre). En rectangulaire, jamais plus haute
+     que large, et rapport des côtés limité (1:3 par défaut, règle d'usage du projet ; les tableaux de la
+     NF EN 1505 vont à 1:4). */
+  const RAPPORT = 3;
+  const tenable = (s, ctx) => s.forme !== "rectangulaire" || (s.l >= s.h && s.l / s.h <= (ctx.rapportMax || RAPPORT) + 1e-9);
   function proposer(forme, q, ctx) {
-    const L = candidats(forme === "flexible" ? "flexible" : forme, ctx)
-      .filter(s => s.forme !== "rectangulaire" || Math.max(s.l, s.h) / Math.min(s.l, s.h) <= 4 + 1e-9);
+    const L = candidats(forme === "flexible" ? "flexible" : forme, ctx).filter(s => tenable(s, ctx));
     const ok = L.map(s => ({ s, t: tient(s, q, ctx) })).filter(x => x.t.ok);
     if (!ok.length) return null;
-    const plate = (forme === "rectangulaire" || forme === "oblong") && ctx.rectangle === "plate";
-    ok.sort((a, b) => plate ? (a.s.h - b.s.h) || (aire(a.s) - aire(b.s)) : (aire(a.s) - aire(b.s)) || (perimetre(a.s) - perimetre(b.s)));
+    ok.sort((a, b) => (aire(a.s) - aire(b.s)) || (perimetre(a.s) - perimetre(b.s)));
     return ok[0];
   }
 
-  /* Règle "mixte" : circulaire jusqu'au diamètre seuil (200 mm), au-delà rectangulaire la plus plate, dans la
+  /* Règle "mixte" : circulaire jusqu'au diamètre seuil (200 mm), au-delà rectangulaire la plus compacte, dans la
      hauteur de la règle (200 mm) ; si aucune ne tient, la hauteur admise suivante est prise et signalée. Une
      hauteur disponible saisie (projet ou tronçon) prime. */
   function proposerMixte(q, ctx, seuil, plat, dmin) {
@@ -250,14 +251,76 @@
       if (g) rond = { s: g, t: tient(g, q, ctx) };
     }
     if (rond && rond.s.d <= seuil) return rond;
-    const haut = lim ? Math.min(plat, lim) : plat;
-    const pr = proposer("rectangulaire", q, { ...ctx, rectangle: "plate", hauteurMax: haut });
+    return proposerRect(q, ctx, plat) || rond;
+  }
+  // le rectangulaire le plus compact dans la hauteur de la règle, à défaut la hauteur admise suivante
+  function proposerRect(q, ctx, plat) {
+    const lim = ctx.hauteurMax > 0 ? ctx.hauteurMax : 0, haut = lim ? Math.min(plat, lim) : plat;
+    const pr = proposer("rectangulaire", q, { ...ctx, hauteurMax: haut });
     if (pr) return pr;
     for (let h = haut + 50; h <= (lim || 2000); h += 50) {
-      const x = proposer("rectangulaire", q, { ...ctx, rectangle: "plate", hauteurMax: h });
+      const x = proposer("rectangulaire", q, { ...ctx, hauteurMax: h });
       if (x) return { s: x.s, t: x.t, depasse: true };
     }
-    return rond;
+    return null;
+  }
+
+  /* Deux reprises de la règle mixte sur l'ensemble du réseau, après le choix tronçon par tronçon.
+     1. En remontant d'une bouche vers le ventilateur, une fois en rectangulaire on y reste : tout tronçon
+        qui mène à un rectangulaire l'est aussi, colonnes comprises.
+     2. Un rectangulaire qui reçoit un piquage rond est au moins assez haut pour lui et son collet (NF EN 1505,
+        figure 7 : congé de 10 mm au moins), sur toute la longueur de même section ; au-delà du diamètre
+        admis (355 par défaut), le piquage se transforme et la gaine garde sa hauteur.
+     out : les tronçons dimensionnés ; amont(id) et suite(id) : le tronçon qui précède, et ceux qui suivent. */
+  function reprendreMixte(out, ids, amont, suite, p, majuscules) {
+    const libre = id => out[id] && out[id].mixte && !out[id].impose && out[id].section;
+    const plat = id => libre(id) && out[id].section.forme === "rectangulaire";
+    const rond = id => id != null && out[id] && out[id].section && out[id].section.forme === "circulaire";
+    const principal = id => suite(id).reduce((a, b) => (a == null || out[b].q > out[a].q ? b : a), null);
+    // suite de tronçons rectangulaires le long du conduit principal, à partir de son premier
+    const suiteDe = (id, garde) => { const l = [id]; for (let x = principal(id); x != null && plat(x) && (!garde || garde(x)); x = principal(x)) l.push(x); return l; };
+
+    const connu = new Map();
+    const meneAuRect = id => {
+      if (connu.has(id)) return connu.get(id);
+      connu.set(id, false);
+      let aval = false;
+      for (const f of suite(id)) aval = meneAuRect(f) || aval;
+      if (aval && libre(id) && out[id].section.forme === "circulaire") {
+        const pr = proposerRect(out[id].q, out[id].ctx, num(p.plat, 200));
+        if (pr) { out[id].section = pr.s; out[id].regle = pr.t.regle; out[id].depasse = !!pr.depasse; }
+      }
+      const r = aval || !!(out[id] && out[id].section && out[id].section.forme === "rectangulaire");
+      connu.set(id, r);
+      return r;
+    };
+    ids.forEach(meneAuRect);
+
+    const admis = num(p.piquageRondMax, 355);
+    const meme = (a, b) => a.l === b.l && a.h === b.h;
+    const vus = new Set();
+    for (const id of ids) {
+      if (!plat(id) || vus.has(id)) continue;
+      const a = amont(id);
+      if (a != null && plat(a) && principal(a) === id && meme(out[a].section, out[id].section)) continue;   // pas le premier de sa longueur
+      const l = suiteDe(id, x => meme(out[x].section, out[id].section));
+      l.forEach(x => vus.add(x));
+      let d = 0;
+      for (const x of l) for (const f of suite(x)) if (f !== principal(x) && rond(f) && out[f].section.d <= admis) d = Math.max(d, out[f].section.d);
+      if (!d || out[id].section.h >= d + 20) continue;
+      const q = Math.max(...l.map(x => out[x].q)), ctx = out[id].ctx;
+      const choix = candidats("rectangulaire", { ...ctx, hauteurMax: ctx.hauteurMax }).filter(s => s.h >= d + 20 && tenable(s, ctx) && tient(s, q, ctx).ok)
+        .sort((x, y) => (aire(x) - aire(y)) || (perimetre(x) - perimetre(y)))[0];
+      if (!choix) continue;   // la hauteur disponible ne le permet pas : le piquage se transformera
+      for (const x of l) { out[x].section = choix; out[x].regle = `${tient(choix, out[x].q, out[x].ctx).regle} ; hauteur pour recevoir le piquage Ø${d}`; out[x].depasse = false; }
+    }
+  }
+
+  // Piquage d'une CTA saisi d'après la fiche du fabricant : { forme: "circulaire", d } ou { forme: "rectangulaire", l, h } en mm, sinon null
+  function piquageCta(b) {
+    if (b && b.forme === "circulaire" && num(b.d) > 0) return { forme: "circulaire", d: num(b.d) };
+    if (b && b.forme === "rectangulaire" && num(b.l) > 0 && num(b.h) > 0) return { forme: "rectangulaire", l: num(b.l), h: num(b.h) };
+    return null;
   }
 
   /* ------------------------------------------------------------------ fuites et ventilateur */
@@ -429,10 +492,11 @@
       return {
         critere, type, vmc: enVmc, ambiance: t.ambiance || p.ambiance, perteCible: num(p.perteCible, 1), methode: enVmc ? "dtu" : methode, materiau: t.materiau || p.materiau,
         vMax, vSource: logement || enVmc ? "NF DTU 68.3 P1-1-1 § 5.2" : "valeur du projet",
-        hauteurMax: num(t.hauteurMax, num(p.hauteurMax, 0)), rectangle: p.rectangle || "compacte"
+        hauteurMax: num(t.hauteurMax, num(p.hauteurMax, 0)), rapportMax: num(p.rapportMax, RAPPORT)
       };
     };
 
+    let sansPiege = {};   // CTA dont le piège à son n'a pas de perte saisie
     // Boucle des fuites : les fuites changent les débits, donc les sections et les pressions
     const classe = p.etancheite && DON.ETANCHEITE.classes[p.etancheite] ? p.etancheite : null;
     let fuites = {}, R = {};
@@ -453,6 +517,7 @@
 
     function dimensionner(fuites) {
       const out = {};
+      sansPiege = {};
       // débits : bouches desservies + fuites de ce tronçon et de l'aval
       const qFuite = {};
       const sommeFuites = t => {
@@ -485,6 +550,7 @@
       }
       for (const id in infos) qDe[id] = qServi(id) + sommeFuites(infos[id].t);
 
+      const parTroncon = {};
       for (const id in infos) {
         const x = infos[id], t = x.t, q = qDe[id], type = typeTroncon(t);
         // règle mixte du projet : les colonnes restent circulaires, sauf forme choisie sur le tronçon
@@ -502,12 +568,18 @@
           const pr = mixte ? proposerMixte(q, ctx, type === "colonne" ? Infinity : num(p.seuil, 200), num(p.plat, 200), num(p.dmin, 125)) : proposer(forme, q, ctx);
           if (pr) { s = pr.s; regle = pr.t.regle; ext = !!pr.t.extrapole; depasse = !!pr.depasse; }
         }
-        const v = s ? vitesse(s, q) : null;
+        parTroncon[id] = { id, reseau: x.reseau, systeme: x.systeme, type, q, qFuite: sommeFuites(t), fuite: fuites[id] || 0, section: s, mixte, impose, regle, extrapole: ext, depasse, ctx, formeVoulue: forme, L: num(t.longueur) };
+      }
+      const enAmont = {};
+      for (const id in parTroncon) for (const e of aval[infos[id].t.vers] || []) enAmont[e.id] = id;
+      reprendreMixte(parTroncon, Object.keys(parTroncon), id => enAmont[id], id => (aval[infos[id].t.vers] || []).map(e => e.id).filter(e => parTroncon[e]), p);
+      for (const id in parTroncon) {
+        const o = parTroncon[id], s = o.section, q = o.q, ctx = o.ctx;
         const flexible = s && s.forme === "flexible";
         let r = 0;
         if (s && q > 0) r = flexible ? 0 : perteLineique(s, q, ctx.methode, ctx.materiau);
-        out[id] = { id, reseau: x.reseau, systeme: x.systeme, type, q, qFuite: sommeFuites(t), fuite: fuites[id] || 0, section: s, forme: s ? s.forme : forme, impose, regle, extrapole: ext, depasse, ctx,
-          v, aire: s ? aire(s) : null, dh: s ? dh(s) : null, R: r, L: num(t.longueur), surface: s ? perimetre(s) * num(t.longueur) : 0 };
+        const { mixte, formeVoulue, ...reste } = o;
+        out[id] = { ...reste, forme: s ? s.forme : formeVoulue, v: s ? vitesse(s, q) : null, aire: s ? aire(s) : null, dh: s ? dh(s) : null, R: r, surface: s ? perimetre(s) * o.L : 0 };
       }
       // VMC : colonne foisonnée à diamètre constant sur ses trois niveaux les plus défavorisés (NF DTU 68.3 P1-1-1 § 5.1.8)
       for (const sid in vmc) for (const g of Object.values(vmc[sid].colonnes)) {
@@ -529,16 +601,40 @@
       for (const id in out) {
         const o = out[id], t = infos[id].t, s = o.section;
         o.singulieres = [];
+        let coudePris = 0;   // coude du tracé que le flexible remplace
+        delete o.flex;
         if (!s || !(o.q > 0)) { o.dpLin = 0; o.dpSing = 0; o.dp = 0; continue; }
         if (s.forme === "flexible") {
           const nc = num(t.coudes90) + num(t.coudes45);
           o.dpLin = SING.flexible(s.d, o.q, o.L, nc);
           o.R = o.L > 0 ? o.dpLin / o.L : 0;
-        } else o.dpLin = o.R * o.L;
+        } else {
+          o.dpLin = o.R * o.L;
+          // flexible de raccordement de la bouche : la dernière longueur de l'antenne (NF DTU 68.3 P1-1-1 § A.3.5.1)
+          const fin = reseau.noeuds.find(n => n.id === t.vers);
+          if (num(p.flexBouche) > 0 && fin && fin.type === "groupe" && !["air_neuf", "rejet"].includes(infos[id].reseau)) {
+            const d = s.d || 2 * s.l * s.h / (s.l + s.h), dep = reseau.noeuds.find(n => n.id === t.de);
+            // chute connue : bouche et gaine à des hauteurs différentes, au même niveau, sur une antenne mesurée sur le tracé
+            // (une longueur saisie à la main dit que la géométrie ne fait pas foi)
+            const chute = reseau.plan && t.lonMan == null && dep && dep.type !== "source" && (dep.etage || 0) === (fin.etage || 0) ? Math.abs(num(dep.hauteur) - num(fin.hauteur)) : 0;
+            // longueur courante, et maximum quand la géométrie l'impose : au-delà, la gaine rigide descend d'abord
+            const maxi = Math.max(num(p.flexBouche), num(p.flexBoucheMax) || 2);
+            let courbe = chute > 0.099 ? CAT.courbeFlexible(d, chute) : null, pendu = false;
+            if (courbe && courbe.L > maxi + 0.005) { courbe = CAT.flexiblePendu(d, maxi); pendu = true; }
+            const lf = courbe ? courbe.L : Math.min(num(p.flexBouche), o.L);
+            const couvre = pendu ? courbe.chute : courbe ? chute : 0;   // part de la chute prise par le flexible
+            const rigide = courbe ? Math.max(0, o.L - couvre - courbe.avance) : o.L - lf;
+            const dpF = SING.flexible(d, o.q, lf, 0);
+            o.flex = { L: lf, chute, avance: courbe ? courbe.avance : lf, descente: pendu ? chute - couvre : 0, sous: chute > 0 && num(dep.hauteur) > num(fin.hauteur) };
+            if (courbe && !pendu && o.L - chute > 0.01) coudePris = 1;   // pendu : la gaine rigide garde son coude
+            o.dpLin = o.R * rigide;
+            o.singulieres.push({ nom: `Flexible de raccordement, ${fmt(lf, 1)} m`, dp: dpF, source: "NF DTU 68.3 P1-1-1 § A.3.5.1" });
+          }
+        }
         const pd = pdyn(o.v);
         // coudes du tronçon
         for (const [cle, angle] of [["coudes90", 90], ["coudes45", 45]]) {
-          const n = Math.round(num(t[cle]));
+          const n = Math.round(num(t[cle])) - (cle === "coudes90" ? coudePris : 0);
           if (n > 0 && s.forme !== "flexible") {
             const z = SING.coude(s, angle, t.rayon || p.rayon || "standard");
             o.singulieres.push({ nom: `${n} coude${n > 1 ? "s" : ""} à ${angle}°`, zeta: z.zeta * n, dp: z.zeta * n * pd, source: z.source, approx: z.approx });
@@ -569,9 +665,24 @@
             if (z && z.zeta > 0) o.singulieres.push({ nom: z.nom, zeta: z.zeta, dp: z.zeta * pdyn(z.vRef === "amont" ? vAmont : vAval), vRef: z.vRef, source: z.source, approx: z.approx });
           }
         }
+        // CTA : sur chaque piquage, la transformation à la section du réseau puis le piège à son
+        const br = raccordCta(t, infos[id]);
+        let piegeCta = false;
+        if (br) {
+          const aller = RESEAUX[o.reseau].sens === "aller", piq = br.piquage;
+          if (piq && libelle(piq) !== libelle(s)) {
+            const z = SING.changement({ sAmont: aller ? piq : s, sAval: aller ? s : piq });
+            const vPiq = vitesse(piq, o.q), vAmont = aller ? vPiq : o.v, vAval = aller ? o.v : vPiq;
+            if (z && z.zeta > 0) o.singulieres.push({ nom: "Transformation au piquage de la CTA", zeta: z.zeta, dp: z.zeta * pdyn(z.vRef === "amont" ? vAmont : vAval), vRef: z.vRef, source: z.source, approx: z.approx });
+          }
+          // la perte saisie sur la CTA l'emporte sur un silencieux posé en accessoire sur ce tronçon : compté une fois
+          if (br.piegePa !== "" && num(br.piegePa, NaN) >= 0) { o.singulieres.push({ nom: "Piège à son de la CTA", dp: num(br.piegePa), source: "valeur du fabricant" }); piegeCta = true; }
+          else if (!(t.accessoires || []).some(estPiege)) (sansPiege[br.cta] = sansPiege[br.cta] || new Set()).add(RESEAUX[o.reseau].nom.toLowerCase());
+        }
         // accessoires posés sur le tronçon
         o.sansPerte = [];
         for (const a of t.accessoires || []) {
+          if (piegeCta && estPiege(a)) continue;
           const vide = x => x == null || x === "";
           const pa = vide(a.pa) ? NaN : num(a.pa, NaN), z = vide(a.zeta) ? NaN : num(a.zeta, NaN);
           if (!isFinite(pa) && !isFinite(z)) { o.sansPerte.push(a.nom || "accessoire"); continue; }
@@ -593,6 +704,15 @@
         o.pStatique = pmax;
       }
       return out;
+    }
+
+    function estPiege(a) { return a.type === "silencieux" || /silencieux|pi[eè]ge [aà] sons?/i.test(a.nom || ""); }
+    // Premier tronçon au départ d'une CTA : le piquage et le piège à son saisis d'après la fiche du fabricant
+    function raccordCta(t, info) {
+      const n = parId[t.de];
+      if (info.parent || !n || n.type !== "source" || (n.appareil || "cta") !== "cta") return null;
+      const b = ((n.cta || {}).branches || {})[info.reseau] || {};
+      return { cta: n.id, piquage: piquageCta(b), piegePa: b.piegePa == null ? "" : b.piegePa };
     }
 
     // Perte propre d'une bouche, d'une prise d'air neuf ou d'un rejet (Pa)
@@ -628,6 +748,9 @@
 
     // Résultats par tronçon
     for (const id in R) res.troncons[id] = R[id];
+    for (const s of sources) {
+      if (sansPiege[s.id]) alerte("info", `${s.nom || s.id} : perte de charge du piège à son non saisie (${[...sansPiege[s.id]].join(", ")}), non comptée ; à reprendre de la fiche du fabricant.`, s.id);
+    }
 
     // Circuits : du ventilateur à chaque bouche ; excédent à équilibrer
     for (const n of terminaux) {
@@ -757,6 +880,7 @@
     // Alertes
     for (const id in R) {
       const o = R[id], t = infos[id].t;
+      if (o.flex && o.flex.descente > 0) alerte("info", `Tronçon ${id} : la bouche est à ${fmt(o.flex.chute, 2)} m ${o.flex.sous ? "sous" : "au-dessus de"} la gaine ; la gaine rigide en parcourt ${fmt(o.flex.descente, 2)} m, le flexible de ${fmt(o.flex.L, 2)} m au plus fait le reste.`, id);
       if (!o.section) { if (o.q > 0) alerte("haute", `Tronçon ${id} : aucune section ${NOM_FORME[o.forme] || ""} ne tient ${fmt(o.q, 0)} m³/h selon le critère${o.ctx.hauteurMax > 0 ? ` avec ${fmt(o.ctx.hauteurMax, 0)} mm de hauteur au plus` : ""} : section à imposer.`, id); continue; }
       if (logement || estVmc(o.systeme)) {
         const lim = DON.VITESSES_DTU[o.type];
@@ -764,7 +888,7 @@
       } else if (o.impose && !tient(o.section, o.q, o.ctx).ok) alerte("moyenne", `Tronçon ${id} : section imposée ${libelle(o.section)} au-delà du critère du projet (${tient(o.section, o.q, o.ctx).regle || "critère"}), ${fmt(o.v, 2)} m/s.`, id);
       if (o.section.forme === "rectangulaire") {
         const rap = Math.max(o.section.l, o.section.h) / Math.min(o.section.l, o.section.h);
-        if (rap > 4 + 1e-9) alerte("moyenne", `Tronçon ${id} : rapport des côtés ${fmt(rap, 1)}, au-delà de 4 (aucune section aussi allongée dans les tableaux de la NF EN 1505).`, id);
+        if (rap > o.ctx.rapportMax + 1e-9) alerte("moyenne", `Tronçon ${id} : rapport des côtés ${fmt(rap, 1)}, au-delà de ${fmt(o.ctx.rapportMax, 1)} (limite du projet ; les tableaux de la NF EN 1505 vont à 4).`, id);
       }
       if (o.ctx.hauteurMax > 0 && o.impose) {
         const h = o.section.forme === "rectangulaire" || o.section.forme === "oblong" ? o.section.h : o.section.d;
@@ -784,7 +908,8 @@
       const fils = infos[id].enfants.map(e => R[e.id]).filter(x => x && x.section);
       for (const f of fils) if (aire(f.section) > aire(o.section) * 1.0001 && !f.impose && !o.impose) alerte("info", `Tronçon ${f.id} plus grand que le tronçon ${id} qui l'alimente (critère appliqué tronçon par tronçon).`, f.id);
     }
-    if ((p.forme || "") === "mixte") hypotheses.push(`Sections : circulaire jusqu'au diamètre ${fmt(num(p.seuil, 200), 0)}, au-delà rectangulaire la plus plate de ${fmt(num(p.plat, 200), 0)} mm de haut au plus (rapport des côtés de 4 au plus) ; colonnes en circulaire ; aucun diamètre sous ${fmt(num(p.dmin, 125), 0)} mm.`);
+    if (sources.some(x => (x.appareil || "cta") === "cta")) hypotheses.push("CTA : sur chaque piquage, pièce de transformation à la section du réseau puis piège à son (perte du fabricant à saisir) ; piquages et volume saisis d'après la fiche du fabricant.");
+    if ((p.forme || "") === "mixte") hypotheses.push(`Sections : circulaire jusqu'au diamètre ${fmt(num(p.seuil, 200), 0)}, au-delà rectangulaire la plus compacte, ${fmt(num(p.plat, 200), 0)} mm de haut au plus et rapport des côtés de 1 à ${fmt(num(p.rapportMax, 3), 1)} ; plus haute quand un piquage rond l'exige, jusqu'au Ø${fmt(num(p.piquageRondMax, 355), 0)}, au-delà le piquage se transforme ; en remontant vers le ventilateur, une fois en rectangulaire on y reste, colonnes comprises ; les autres colonnes en circulaire ; aucun diamètre sous ${fmt(num(p.dmin, 125), 0)} mm.`);
     if (!logement) hypotheses.push(`Bâtiment autre qu'un logement : le NF DTU 68.3 P1-1-1 vise les bâtiments d'habitation (§ 1) ; sa méthode de pertes singulières (annexe A) est reprise hors de son domaine, faute d'autre texte.`);
     // Piquages à 45° : comptés sur les résultats ; ceux du réglage du projet restés à 90° font une seule alerte
     const tes = Object.values(R).flatMap(o => o.singulieres.map(z => ({ id: o.id, z })));
@@ -823,7 +948,7 @@
     res.fuites = classe ? { classe, total: Object.values(R).reduce((u, o) => u + o.fuite, 0) } : null;
     return res;
   }
-  const NOM_FORME = { circulaire: "circulaire", rectangulaire: "rectangulaire", oblong: "oblongue", flexible: "flexible", mixte: "circulaire puis plate" };
+  const NOM_FORME = { circulaire: "circulaire", rectangulaire: "rectangulaire", oblong: "oblongue", flexible: "flexible", mixte: "circulaire puis rectangulaire" };
   const NOM_TYPE_DTU = { terminal: "partie individuelle du réseau", colonne: "partie verticale du conduit collectif", principal: "partie horizontale du conduit collectif" };
 
   function sectionImposee(t) {
@@ -835,7 +960,7 @@
 
   const PARAMETRES_DEFAUT = {
     usage: "tertiaire", critere: "abaque", ambiance: "nr30", perteCible: 1, forme: "circulaire", materiau: "lisse",
-    rectangle: "compacte", seuil: 200, plat: 200, dmin: 125, coefLongueur: 1, hauteurMax: 0, etancheite: null, niveauComposants: "normale", rendement: 0.5, rayon: "standard", piquage: 90,
+    seuil: 200, plat: 200, dmin: 125, coefLongueur: 1, hauteurMax: 0, etancheite: null, niveauComposants: "normale", rendement: 0.5, rayon: "standard", piquage: 90, flexBouche: 1, flexBoucheMax: 2, rapportMax: 3, piquageRondMax: 355,
     vitesses: { principal: 6, colonne: 5, terminal: 4 }
   };
 

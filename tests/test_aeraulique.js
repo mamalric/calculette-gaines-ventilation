@@ -68,7 +68,7 @@ test("critère de vitesse : la plus petite section sous la vitesse fixée", () =
   const p = A.proposer("circulaire", 1000, ctx);
   assert.strictEqual(p.s.d, 300, "Ø 300 : 3,93 m/s ; Ø 250 : 5,66 m/s");
   assert.ok(A.vitesse(p.s, 1000) <= 4);
-  const pr = A.proposer("rectangulaire", 1000, { ...ctx, rectangle: "plate", hauteurMax: 200 });
+  const pr = A.proposer("rectangulaire", 1000, { ...ctx, hauteurMax: 200 });
   assert.ok(pr.s.h <= 200 && A.vitesse(pr.s, 1000) <= 4 && Math.max(pr.s.l, pr.s.h) / Math.min(pr.s.l, pr.s.h) <= 4);
 });
 
@@ -306,6 +306,57 @@ test("aide au débit : RSD type, art. 64.1 et 64.2 (tableaux relus)", () => {
   assert.strictEqual(q({ mode: "rsd_64_2", piece_rsd: "cuisine", repas: 2000, captage: false }), 45000, "note 4, doublé sans captage");
   assert.strictEqual(D.DEBITS.calculer({ mode: "rsd_64_1", local_rsd: "bureaux" }).ok, false, "occupants manquants");
   assert.deepStrictEqual(D.DEBITS.champs({ mode: "rsd_64_2", piece_rsd: "col_lavabos" }), ["mode", "piece_rsd", "equipements"]);
+});
+
+// réseau en peigne : une CTA, un tronc, des branches ; q = débit de la bouche de chaque branche
+function peigne(longueurs, debits, params) {
+  const noeuds = [{ id: "CTA", type: "source", appareil: "cta" }], troncons = [];
+  let prec = "CTA";
+  longueurs.forEach((L, i) => {
+    noeuds.push({ id: "N" + i, type: "noeud" });
+    troncons.push({ id: "P" + i, de: prec, vers: "N" + i, longueur: L });
+    prec = "N" + i;
+    if (debits[i] > 0) {
+      noeuds.push({ id: "B" + i, type: "groupe", debit: debits[i] });
+      troncons.push({ id: "A" + i, de: prec, vers: "B" + i, longueur: 2 });
+    }
+  });
+  return { noeuds, troncons, parametres: Object.assign({}, A.PARAMETRES_DEFAUT, { forme: "mixte", critere: "vitesse" }, params) };
+}
+
+test("sections : rectangulaire jamais sur chant, rapport des côtés de 3 au plus, réglable", () => {
+  const ctx = { critere: "vitesse", vMax: 4, hauteurMax: 200, methode: "colebrook", materiau: "lisse" };
+  const s = A.proposer("rectangulaire", 1500, ctx);
+  assert.ok(!s || (s.s.l >= s.s.h && s.s.l / s.s.h <= 3), "1:3 par défaut");
+  assert.strictEqual(A.proposer("rectangulaire", 2000, ctx), null, "200 mm de haut : 600 au plus, soit 1 728 m3/h à 4 m/s");
+  assert.strictEqual(A.proposer("rectangulaire", 2000, { ...ctx, rapportMax: 4 }).s.l, 800, "1:4 admis si le projet le demande");
+});
+
+test("sections : la gaine reçoit les piquages ronds sur toute sa longueur de même section", () => {
+  const res = A.calculer(peigne([8, 8, 8, 8], [150, 900, 900, 900], {}));
+  const o = id => res.troncons[id];
+  for (const i of [0, 1]) if (o("P" + i).section.forme === "rectangulaire") {
+    const piq = o("A" + i).section.d;
+    if (piq && piq <= 355) assert.ok(o("P" + i).section.h >= piq + 20, `P${i} : ${o("P" + i).section.h} mm pour un piquage Ø${piq}`);
+  }
+  const sans = A.calculer(peigne([8, 8, 8, 8], [150, 900, 900, 900], { piquageRondMax: 0 }));
+  assert.ok(Object.values(sans.troncons).some(x => x.section.forme === "rectangulaire" && x.section.h <= 200), "piquages transformés : la gaine garde sa hauteur");
+});
+
+test("sections : en remontant vers le ventilateur, une fois en rectangulaire on y reste", () => {
+  // tronc P0, P1, P2 ; P1 imposé court et peu chargé ne doit pas redevenir circulaire entre deux rectangulaires
+  const res = A.calculer(peigne([4, 4, 4, 4], [1000, 20, 900, 100], {}));
+  const forme = id => res.troncons[id].section.forme;
+  assert.strictEqual(forme("A3"), "circulaire", "au bout : rond");
+  for (const id in res.troncons) {
+    if (forme(id) !== "rectangulaire") continue;
+    for (let i = Number(id.slice(1)) - 1; i >= 0 && id[0] === "P"; i--) assert.strictEqual(forme("P" + i), "rectangulaire", "P" + i + " mène à " + id);
+  }
+  // une branche rectangulaire au bout : tout ce qui la relie au ventilateur l'est aussi
+  const loin = peigne([4, 4, 4], [20, 20, 1500], {});
+  const r2 = A.calculer(loin).troncons;
+  assert.strictEqual(r2.A2.section.forme, "rectangulaire");
+  for (const id of ["P0", "P1", "P2"]) assert.strictEqual(r2[id].section.forme, "rectangulaire", id);
 });
 
 console.log(`${n} tests passés`);

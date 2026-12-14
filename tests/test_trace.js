@@ -50,7 +50,7 @@ test("une colonne monte au niveau voisin et sa hauteur compte", () => {
   assert.strictEqual(colonne.longueur, 3);
 });
 
-test("la règle mixte : circulaire, puis rectangulaire plate, jamais sous le plus petit diamètre", () => {
+test("la règle mixte : circulaire, puis rectangulaire, jamais sous le plus petit diamètre", () => {
   const r = neuf();
   T.tracer(r, "V1", [{ x: 20, y: 0 }], { reseau: "soufflage" });
   T.poserBouche(r, 0, { x: 5, y: 2 }, { reseau: "soufflage", debit: 30 });
@@ -93,6 +93,233 @@ test("un réseau tracé donné à une IA est mesuré sur son tracé", () => {
   const c = IA.completer(r);
   assert.deepStrictEqual(c.erreurs, []);
   assert(c.reseau.troncons.every(t => t.longueur > 0));
+});
+
+// réseau d'essai des pièces : un tronc, une dérivation, deux bouches, des accessoires
+const desPieces = () => {
+  const r = neuf();
+  T.tracer(r, "V1", [{ x: 12, y: 0 }], { reseau: "soufflage" });
+  T.poserBouche(r, 0, { x: 6, y: 2.5 }, { reseau: "soufflage", debit: 300 });
+  T.poserBouche(r, 0, { x: 12, y: -2 }, { reseau: "soufflage", debit: 150 });
+  T.deriver(r);
+  r.troncons[0].accessoires = [{ nom: "Clapet coupe-feu", pa: 20 }, { nom: "Piège à sons", pa: 30 }];
+  r.troncons[r.troncons.length - 1].accessoires = [{ type: "module", nom: "Module de débit constant", pa: 80 }];
+  return r;
+};
+
+test("à chaque noeud sa pièce, et les accessoires saisis sont dessinés", () => {
+  const r = desPieces(), v = V.rendu(r, A.calculer(r), { largeur: 400, hauteur: 260, numeros: false, res: 2 });
+  for (const g of ["té", "coude", "transformation", "clapet", "silencieux", "module", "flexible", "bouche"]) assert.ok(v.genres.includes(g), g + " absent : " + v.genres.join(", "));
+  assert.deepStrictEqual(v.refus, [], "aucune pièce refusée");
+  assert.ok(v.svg.includes("data:image/png;base64,"));
+  const touches = new Set();
+  for (let x = 0; x < 400; x += 4) for (let y = 0; y < 260; y += 4) { const id = v.choisir(x, y); if (id) touches.add(id); }
+  assert.ok(touches.size >= 3, "un clic doit retrouver les tronçons : " + [...touches].join(", "));
+});
+
+test("le flexible aux bouches est compté dans la perte de charge et dessiné", () => {
+  const r = desPieces(), sans = A.calculer(r);
+  r.parametres.flexBouche = 1.5;
+  const avec = A.calculer(r);
+  const flex = Object.values(avec.troncons).filter(t => t.singulieres.some(z => /^Flexible de raccordement/.test(z.nom)));
+  assert.strictEqual(flex.length, 2, "une antenne par bouche");
+  for (const t of flex) assert.ok(t.dp > sans.troncons[t.id].dp, "le flexible perd plus que la gaine lisse qu'il remplace");
+  assert.ok(V.rendu(r, avec, { numeros: false, res: 2 }).genres.includes("flexible"));
+});
+
+test("bouche plus basse que la gaine : flexible à la longueur de sa courbe, sans coude rigide", () => {
+  const r = neuf();
+  T.tracer(r, "V1", [{ x: 10, y: 0 }], { reseau: "soufflage" });
+  T.poserBouche(r, 0, { x: 4, y: 2 }, { reseau: "soufflage", debit: 60 });
+  const bouche = r.noeuds.find(x => x.type === "groupe"), antenne = r.troncons.find(t => t.vers === bouche.id);
+  const calcul = h => { bouche.hauteur = h; T.deriver(r); return A.calculer(r).troncons[antenne.id]; };
+  const meme = calcul(2.8);
+  assert.strictEqual(meme.flex.L, 1);                                  // chute inconnue : le mètre admis
+  const bas = calcul(2.5), d = bas.section.d, R = 1.5 * d / 1000;
+  const angle = Math.acos(1 - 0.3 / (2 * R));
+  assert.ok(Math.abs(bas.flex.L - 2 * R * angle) < 1e-9, "courbe en S : " + bas.flex.L);
+  assert.ok(bas.flex.L > 0.3 && bas.flex.L < 1);
+  assert.ok(!bas.singulieres.some(z => /coude/.test(z.nom)), "le flexible prend la descente : " + bas.singulieres.map(z => z.nom).join(", "));
+  const entre = calcul(1.6);                                           // entre 1 et 2 m : admis, sans alerte
+  assert.ok(entre.flex.L > 1 && entre.flex.L <= 2 && !entre.flex.descente, "flexible de " + entre.flex.L);
+  assert.ok(!A.calculer(r).alertes.some(a => /flexible/.test(a.texte)));
+  const loin = calcul(0.3);                                            // hors de portée : le rigide descend d'abord
+  assert.ok(Math.abs(loin.flex.L - 2) < 1e-9 && loin.flex.descente > 0.5, JSON.stringify(loin.flex));
+  assert.ok(A.calculer(r).alertes.some(a => a.niveau === "info" && /la gaine rigide en parcourt/.test(a.texte)), "descente rigide signalée");
+  const v = V.rendu(r, A.calculer(r), { numeros: false, res: 2 });
+  assert.deepStrictEqual(v.refus, []);
+  const souple = v.nomenclature.filter(q => q.genre === "flexible");
+  assert.ok(souple.length === 1 && souple[0].valeurs.L <= 2000.5 && souple[0].valeurs.angle === 90, JSON.stringify(souple));
+});
+
+test("deux colonnes d'une même trémie : côte à côte, sans erreur avec les flexibles", () => {
+  const r = neuf();
+  r.parametres.flexBouche = 1;
+  const a = T.monter(r, "V1", 1, { reseau: "soufflage" });
+  for (const x of [6, -6]) { T.tracer(r, a.id, [{ x, y: 0 }], { reseau: "soufflage" }); }
+  const bouts = r.noeuds.filter(n => n.etage === 1 && !T.enfants(r, n.id).length);
+  for (const n of bouts) T.enBouche(n, { debit: 200 });
+  // le second départ du ventilateur monte dans la même trémie, jusqu'à son propre noeud
+  const haut = { id: "N90", type: "noeud", etage: 1, hauteur: 2.8, x: a.x, y: a.y }, fin = { id: "N91", type: "groupe", seul: true, etage: 1, hauteur: 2.8, x: 0, y: 5, debit: 150 };
+  r.noeuds.push(haut, fin);
+  r.troncons.push({ id: "T90", de: "V1", vers: "N90", reseau: "soufflage" }, { id: "T91", de: "N90", vers: "N91" });
+  T.deriver(r);
+  const v = V.rendu(r, A.calculer(r), { numeros: false, res: 2 });
+  assert.ok(v.genres.includes("flexible") && v.svg.includes("data:image/png"), v.genres.join(", "));
+});
+
+// Nombre de pièces d'un genre dans la vue d'un réseau dont les sections sont imposées
+function vueDe(noeuds, liens, parametres = {}) {
+  const r = { plan: 1, parametres: { etages: [{ nom: "RDC", altitude: 0 }], ...parametres }, noeuds: noeuds.map(([id, x, y]) => ({ id, type: "noeud", etage: 0, x, y, hauteur: 1 })), troncons: [] };
+  const res = { troncons: {} };
+  liens.forEach(([de, vers, section], i) => { r.troncons.push({ id: "T" + i, de, vers }); res.troncons["T" + i] = { reseau: "soufflage", section }; });
+  const v = V.rendu(r, res, { numeros: false, res: 1 });
+  assert.deepStrictEqual(v.refus, []);
+  return v;
+}
+const compter = (genre, noeuds, liens) => vueDe(noeuds, liens).nomenclature.filter(p => p.genre === genre).length;
+const rond = d => ({ forme: "circulaire", d }), plat = (l, h) => ({ forme: "rectangulaire", l, h });
+const te = [["a", 0, 0], ["b", 3, 0], ["c", 6, 0], ["d", 3, 3]];
+
+test("rond et rectangle : une seule transformation, du côté qui change de forme", () => {
+  // conduit circulaire qui continue circulaire : seul le piquage rectangulaire se transforme
+  assert.strictEqual(compter("transformation", te, [["a", "b", rond(355)], ["b", "c", rond(355)], ["b", "d", plat(400, 150)]]), 1);
+  // conduit circulaire qui repart en rectangulaire : transformé avant le raccord, piquage rectangulaire direct
+  assert.strictEqual(compter("transformation", te, [["a", "b", rond(355)], ["b", "c", plat(600, 200)], ["b", "d", plat(600, 200)]]), 1);
+});
+
+// Pièces posées (repère compris) pour un réseau à sections et débits imposés
+function pose(noeuds, liens, parametres = {}) {
+  const AS = require("../src/assemblage3d.js"), poser = AS.assembler;
+  let asm;
+  AS.assembler = (...a) => (asm = poser(...a));
+  const r = { plan: 1, parametres: { etages: [{ nom: "RDC", altitude: 0 }], ...parametres }, noeuds: noeuds.map(([id, x, y, z, type]) => ({ id, type: type || "noeud", etage: 0, x, y, hauteur: z == null ? 1 : z })), troncons: [] };
+  const res = { troncons: {} };
+  liens.forEach(([de, vers, section, q], i) => { r.troncons.push({ id: "T" + i, de, vers }); res.troncons["T" + i] = { reseau: "soufflage", section, q: q || 100 }; });
+  const v = V.rendu(r, res, { numeros: false, res: 1, grossir: 1 });
+  AS.assembler = poser;
+  assert.deepStrictEqual(v.refus, []);
+  return asm.pieces;
+}
+const aPlat = pieces => pieces.filter(p => p.id === "droit_rect" && Math.abs(p.ports[0].dir[2]) < 0.5).every(p => Math.abs(p.Y[2]) < 0.5 || p.valeurs.a === p.valeurs.b);
+const sansVrille = pieces => !pieces.some(p => p.id === "transfo_rect" && p.valeurs.a === p.valeurs.d && p.valeurs.b === p.valeurs.c && p.valeurs.a !== p.valeurs.b);
+
+test("tronc : le principal porte le plus de débit, aucun raccord n'est plus petit que ce qui le traverse", () => {
+  // 1 080 m3/h arrivent ; 65 filent tout droit en Ø125, 1 015 tournent en 500x200
+  const p = pose([["a", 0, 0], ["b", 3, 0], ["c", 6, 0], ["d", 3, 4]], [["a", "b", plat(600, 200), 1080], ["b", "c", rond(125), 65], ["b", "d", plat(500, 200), 1015]]);
+  const piquages = p.filter(x => /piquage|^te_|derivation/.test(x.id));
+  assert.strictEqual(piquages.length, 1);
+  assert.strictEqual(piquages[0].id, "piquage_rond_rect", "le petit se pique sur le gros");
+  assert.strictEqual(piquages[0].valeurs.d3, 125);
+  assert.ok(p.some(x => x.id === "coude_rect"), "le principal tourne");
+});
+
+test("à plat : un rectangulaire horizontal n'est jamais posé sur chant ni vrillé, colonne comprise", () => {
+  const colonne = [["a", 0, 0, 4], ["b", 3, 0, 4], ["c", 3, 0, 1], ["d", 3, 4, 1], ["e", 6, 0, 4]];
+  const p = pose(colonne, [["a", "b", plat(600, 200), 900], ["b", "c", plat(600, 200), 600], ["c", "d", plat(600, 200), 600], ["b", "e", plat(400, 200), 300]]);
+  assert.ok(aPlat(p), "sur chant");
+  assert.ok(sansVrille(p), "section vrillée");
+});
+
+test("un tronçon va d'un raccord au suivant : les petites longueurs à la suite n'en font qu'une", () => {
+  const suite = [["a", 0, 0], ["b", 0.2, 0], ["c", 0.4, 0], ["d", 0.73, 0], ["e", 0.78, 0], ["f", 4, 0]];
+  const p = pose(suite, ["ab", "bc", "cd", "de", "ef"].map(l => [l[0], l[1], rond(125), 65]));
+  const droits = p.filter(x => x.id === "droit_circ");
+  assert.strictEqual(droits.length, 2, "4 m en deux longueurs de 3 m au plus : " + droits.map(x => x.valeurs.L).join(", "));
+});
+
+test("entre deux raccords : une fois le diamètre, 200 mm au moins", () => {
+  const p = pose([["a", 0, 0], ["b", 3, 0], ["c", 3, 0.6], ["d", 6, 0.6]], [["a", "b", rond(400), 900], ["b", "c", rond(400), 900], ["c", "d", rond(400), 900]]);
+  for (const x of p.filter(q => q.id === "droit_circ")) assert.ok(x.valeurs.L >= 399, "droit de " + x.valeurs.L + " mm");
+});
+
+test("colonnes de même sens : les départs se rangent selon leur destination", () => {
+  // deux descentes d'un même noeud, l'une repart vers l'avant, l'autre vers l'arrière
+  const n = [["a", 0, 0, 4], ["b", 4, 0, 4], ["c", 4, 0, 3], ["d", 8, 0, 3], ["e", 4, 0, 3.01], ["f", 1, 0, 3]];
+  const p = pose(n, [["a", "b", rond(450), 3000], ["b", "c", rond(355), 1525], ["c", "d", rond(355), 1525], ["b", "e", rond(355), 1490], ["e", "f", rond(355), 1490]]);
+  const x = id => p.find(q => q.t === id && q.id === "coude_circ" && Math.abs(q.ports[0].dir[2]) > 0.7);
+  assert.ok(x("T1") && x("T3"), "un coude au pied de chaque colonne");
+  const haut = id => p.find(q => q.t === id && q.id === "droit_circ" && Math.abs(q.ports[0].dir[2]) > 0.7).O[0];
+  assert.ok(haut("T1") > haut("T3"), "celui qui va vers l'avant descend devant : " + haut("T1") + " / " + haut("T3"));
+});
+
+test("CTA : sur chaque piquage, transformation, piège à son puis réseau, au dessin et au calcul", () => {
+  const r = neuf();
+  T.tracer(r, "V1", [{ x: 14, y: 0 }], { reseau: "soufflage" });
+  T.poserBouche(r, 0, { x: 14, y: 2.5 }, { reseau: "soufflage", debit: 900 });
+  r.noeuds[0].hauteur = 2.8;
+  T.deriver(r);
+  const sans = A.calculer(r), id = r.troncons[0].id;
+  assert.ok(sans.alertes.some(a => /piège à son non saisie/.test(a.texte)), "perte non saisie signalée");
+  r.noeuds[0].cta = { longueur: 2000, largeur: 900, hauteur: 1250, branches: { soufflage: { forme: "rectangulaire", l: 600, h: 400, piegeL: 1250, piegePa: 30 } } };
+  const avec = A.calculer(r), noms = avec.troncons[id].singulieres.map(z => z.nom);
+  assert.ok(noms.includes("Transformation au piquage de la CTA") && noms.includes("Piège à son de la CTA"), noms.join(", "));
+  assert.ok(avec.troncons[id].dp >= sans.troncons[id].dp + 30);
+  // un silencieux déjà saisi sur le tronçon n'est pas compté deux fois
+  r.troncons[0].accessoires = [{ type: "silencieux", nom: "Silencieux", pa: 50 }];
+  assert.strictEqual(A.calculer(r).troncons[id].singulieres.filter(z => /Silencieux|Piège/.test(z.nom)).length, 1);
+  const AS = require("../src/assemblage3d.js"), poser = AS.assembler;
+  let asm;
+  AS.assembler = (...a) => (asm = poser(...a));
+  V.rendu(r, A.calculer(r), { numeros: false, res: 1, grossir: 1 });
+  AS.assembler = poser;
+  assert.deepStrictEqual(asm.refus, []);
+  const suite = asm.pieces.filter(q => q.t === id).map(q => q.id);
+  assert.deepStrictEqual(suite.slice(0, 2), ["transfo_rect", "organe_silencieux"], suite.join(", "));   // piquage rectangulaire, réseau rectangulaire
+  assert.strictEqual(suite.filter(x => x === "organe_silencieux").length, 1);
+  assert.strictEqual(asm.pieces.find(q => q.id === "organe_silencieux").valeurs.long, 1250);
+  const caisson = asm.pieces.find(q => q.id === "caisson").valeurs;
+  assert.deepStrictEqual([caisson.l, caisson.p, caisson.h], [2000, 900, 1250]);
+});
+
+test("CTA dessinée : chaque gaine part de son piquage, sur sa face, et rejoint son tracé", () => {
+  const K = require("../src/cta.js"), AS = require("../src/assemblage3d.js");
+  const profil = [...K.rectangle(8, 4), "2,4", "3,4"];   // un caisson et sa bosse sur le dessus
+  for (const face of ["x+", "x-", "y+", "y-", "z+"]) for (const tour of [0, 90]) {
+    const r = neuf();
+    T.tracer(r, "V1", [{ x: 14, y: 0 }], { reseau: "soufflage" });
+    T.poserBouche(r, 0, { x: 14, y: 2.5 }, { reseau: "soufflage", debit: 900 });
+    r.noeuds[0].cta = { profil, profondeur: 1000, tour, branches: { soufflage: { face, pos: K.milieu(K.lire({ profil, profondeur: 1000 }), face) } } };
+    T.deriver(r);
+    const poser = AS.assembler;
+    let asm;
+    AS.assembler = (...a) => (asm = poser(...a));
+    V.rendu(r, A.calculer(r), { numeros: false, res: 1, grossir: 1, ecart: 1 });
+    AS.assembler = poser;
+    assert.deepStrictEqual(asm.refus, [], face + " " + tour);
+    const caissons = asm.pieces.filter(q => q.id === "caisson");
+    assert.strictEqual(caissons.length, 3, "le profil en trois pavés");
+    const premier = asm.pieces.find(q => q.t && q.ports.length), n = K.normale(K.lire(r.noeuds[0].cta), face);
+    const dir = premier.ports[1].p.map((v, i) => v - premier.ports[0].p[i]), l = Math.hypot(...dir);
+    assert.ok(dir.reduce((s, v, i) => s + v * n[i], 0) / l > 0.99, "sort de la face " + face + " tournée de " + tour);
+    const bouche = asm.pieces.find(q => q.genre === "bouche").O;
+    assert.ok(Math.abs(bouche[0] - 14) < 0.6 && Math.abs(Math.abs(bouche[1]) - 2.5) < 0.6, face + " " + tour + " : bouche en " + bouche.map(v => v.toFixed(2)));
+  }
+});
+
+test("chaque bouche est dessinée à sa hauteur, quel que soit l'écart avec la gaine", () => {
+  for (const h of [2.8, 2.75, 2.7, 2.5, 1.6, 0.3, 3.4]) {
+    const r = neuf();
+    T.tracer(r, "V1", [{ x: 8, y: 0 }], { reseau: "soufflage" });
+    T.poserBouche(r, 0, { x: 8, y: 2.5 }, { reseau: "soufflage", debit: 100 });
+    r.noeuds.find(x => x.type === "groupe").hauteur = h;
+    T.deriver(r);
+    const P = require("../src/pieces3d.js"), AS = require("../src/assemblage3d.js"), poser = AS.assembler;
+    let pieces;
+    AS.assembler = (...a) => { const x = poser(...a); pieces = x.pieces; return x; };
+    V.rendu(r, A.calculer(r), { numeros: false, res: 1 });
+    AS.assembler = poser;
+    const z = pieces.find(q => q.genre === "bouche").O[2];
+    assert.ok(Math.abs(z - h) < 0.15, "bouche à " + h + " m dessinée à " + z.toFixed(2));
+    assert.ok(pieces.filter(q => q.genre === "flexible").every(q => q.valeurs.L == null || q.valeurs.L <= 2000.5));
+  }
+});
+
+test("raccords courts : un décroché plus court que les coudes est absorbé, un vrai dévoiement est dessiné", () => {
+  const trace = y => [["a", 0, 0], ["b", 3, 0], ["c", 3, y], ["d", 6, y]];
+  const liens = [["a", "b", plat(600, 150)], ["b", "c", plat(600, 150)], ["c", "d", plat(600, 150)]];
+  assert.strictEqual(compter("coude", trace(0.12), liens), 0);
+  assert.strictEqual(compter("coude", trace(2), liens), 2);
 });
 
 test("planches : chaque tronçon numéroté une fois, aucune étiquette sur une autre", () => {

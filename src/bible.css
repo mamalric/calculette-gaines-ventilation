@@ -1,0 +1,22 @@
+/* Page de la bible des raccords : propre à l'outil, la charte reste dans style.css */
+.bible{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,560px);gap:18px;align-items:start}
+.bible .famille{margin:0 0 8px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--discret)}
+.vignettes{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.vignette{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px;font:inherit;color:var(--encre);text-align:left;background:var(--papier);border:1px solid var(--ligne);border-radius:var(--rayon);cursor:pointer;box-shadow:var(--ombre)}
+.vignette:hover{border-color:var(--primaire-bord)}
+.vignette[aria-pressed="true"]{border-color:var(--primaire);box-shadow:0 0 0 3px var(--anneau)}
+.vignette img{width:100%;height:110px;object-fit:contain}
+.vignette b{font-size:13px;line-height:1.3}
+.vignette .badge{align-self:flex-start;margin-top:auto}
+.fiche{position:sticky;top:calc(var(--haut-entete, 0px) + 14px);max-height:calc(100vh - var(--haut-entete, 0px) - 28px);overflow:auto}
+.fiche h3{margin:16px 0 6px}
+.vue{touch-action:none;cursor:grab;user-select:none;border:1px solid var(--ligne);border-radius:var(--rayon-s);background:#fff}
+.vue:active{cursor:grabbing}
+.vue svg{display:block;width:100%;height:auto}
+.points-de-vue{display:flex;gap:6px;margin:8px 0 12px;flex-wrap:wrap}
+.reglages{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px}
+table.regles td{white-space:normal;text-align:left;vertical-align:top}
+table.regles td.n{white-space:nowrap;font-weight:700}
+table.regles td.src{color:var(--discret);font-size:12px}
+table.regles tr.sujet td{font-weight:700;background:var(--papier-2)}
+@media (max-width: 1000px){ .bible{grid-template-columns:minmax(0,1fr)} .fiche{position:static;max-height:none;order:-1} }

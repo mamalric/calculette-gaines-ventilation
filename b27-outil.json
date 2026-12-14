@@ -192,7 +192,7 @@
            "oblong"
           ],
           "default": "circulaire",
-          "description": "Forme par défaut des gaines. mixte : circulaire jusqu'au diamètre seuil, au-delà rectangulaire la plus plate de hauteur plat au plus ; colonnes en circulaire."
+          "description": "Forme par défaut des gaines. mixte : circulaire jusqu'au diamètre seuil, au-delà rectangulaire la plus compacte de hauteur plat au plus, plus haute si un piquage rond l'exige ; en remontant vers le ventilateur, une fois en rectangulaire on y reste, les autres colonnes en circulaire."
          },
          "seuil": {
           "type": "number",
@@ -209,19 +209,20 @@
           "default": 125,
           "description": "Forme mixte : plus petit diamètre posé, mm."
          },
+         "rapportMax": {
+          "type": "number",
+          "default": 3,
+          "description": "Rectangulaire : rapport des côtés au plus (3 : règle d'usage ; les tableaux de la NF EN 1505 vont à 4)."
+         },
+         "piquageRondMax": {
+          "type": "number",
+          "default": 355,
+          "description": "Forme mixte : un rectangulaire grandit en hauteur pour recevoir un piquage rond jusqu'à ce diamètre, mm ; au-delà le piquage se transforme."
+         },
          "coefLongueur": {
           "type": "number",
           "default": 1,
           "description": "Réseau tracé : coefficient appliqué aux longueurs mesurées."
-         },
-         "rectangle": {
-          "type": "string",
-          "enum": [
-           "compacte",
-           "plate"
-          ],
-          "default": "compacte",
-          "description": "Rectangulaire ou oblong : section la plus compacte, ou la plus plate admise."
          },
          "hauteurMax": {
           "type": "number",
@@ -241,6 +242,16 @@
           "type": "string",
           "default": "standard",
           "description": "Géométrie des coudes (voir gaines_catalogue, rayons)."
+         },
+         "flexBouche": {
+          "type": "number",
+          "default": 1,
+          "description": "Longueur de flexible au raccordement de chaque bouche, m (1 par défaut, 0 : aucun ; longueur développée réelle quand la bouche d'un réseau tracé a une autre hauteur que la gaine), prise sur la longueur de l'antenne, calculée par NF DTU 68.3 P1-1-1 § A.3.5.1, sans majoration pour coude."
+         },
+         "flexBoucheMax": {
+          "type": "number",
+          "default": 2,
+          "description": "Longueur de flexible admise au plus quand la géométrie l'impose, m (2 par défaut). Au-delà, la gaine rigide parcourt le reste de la descente."
          },
          "piquage": {
           "type": "integer",
@@ -398,6 +409,77 @@
           "rendement": {
            "type": "number",
            "description": "Ventilateur : rendement global."
+          },
+          "cta": {
+           "type": "object",
+           "description": "CTA : profil (cases de 250 mm, \"i,k\", vues de face), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
+           "properties": {
+            "profil": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "profondeur": {
+             "type": "number"
+            },
+            "tour": {
+             "type": "number",
+             "enum": [
+              0,
+              90,
+              180,
+              270
+             ]
+            },
+            "branches": {
+             "type": "object",
+             "additionalProperties": {
+              "type": "object",
+              "properties": {
+               "face": {
+                "type": "string",
+                "enum": [
+                 "x+",
+                 "x-",
+                 "y+",
+                 "y-",
+                 "z+",
+                 "z-"
+                ]
+               },
+               "pos": {
+                "type": "array",
+                "items": {
+                 "type": "number"
+                }
+               },
+               "forme": {
+                "type": "string",
+                "enum": [
+                 "circulaire",
+                 "rectangulaire"
+                ]
+               },
+               "d": {
+                "type": "number"
+               },
+               "l": {
+                "type": "number"
+               },
+               "h": {
+                "type": "number"
+               },
+               "piegeL": {
+                "type": "number"
+               },
+               "piegePa": {
+                "type": "number"
+               }
+              }
+             }
+            }
+           }
           },
           "debit": {
            "type": "number",
@@ -844,7 +926,7 @@
            "oblong"
           ],
           "default": "circulaire",
-          "description": "Forme par défaut des gaines. mixte : circulaire jusqu'au diamètre seuil, au-delà rectangulaire la plus plate de hauteur plat au plus ; colonnes en circulaire."
+          "description": "Forme par défaut des gaines. mixte : circulaire jusqu'au diamètre seuil, au-delà rectangulaire la plus compacte de hauteur plat au plus, plus haute si un piquage rond l'exige ; en remontant vers le ventilateur, une fois en rectangulaire on y reste, les autres colonnes en circulaire."
          },
          "seuil": {
           "type": "number",
@@ -861,19 +943,20 @@
           "default": 125,
           "description": "Forme mixte : plus petit diamètre posé, mm."
          },
+         "rapportMax": {
+          "type": "number",
+          "default": 3,
+          "description": "Rectangulaire : rapport des côtés au plus (3 : règle d'usage ; les tableaux de la NF EN 1505 vont à 4)."
+         },
+         "piquageRondMax": {
+          "type": "number",
+          "default": 355,
+          "description": "Forme mixte : un rectangulaire grandit en hauteur pour recevoir un piquage rond jusqu'à ce diamètre, mm ; au-delà le piquage se transforme."
+         },
          "coefLongueur": {
           "type": "number",
           "default": 1,
           "description": "Réseau tracé : coefficient appliqué aux longueurs mesurées."
-         },
-         "rectangle": {
-          "type": "string",
-          "enum": [
-           "compacte",
-           "plate"
-          ],
-          "default": "compacte",
-          "description": "Rectangulaire ou oblong : section la plus compacte, ou la plus plate admise."
          },
          "hauteurMax": {
           "type": "number",
@@ -893,6 +976,16 @@
           "type": "string",
           "default": "standard",
           "description": "Géométrie des coudes (voir gaines_catalogue, rayons)."
+         },
+         "flexBouche": {
+          "type": "number",
+          "default": 1,
+          "description": "Longueur de flexible au raccordement de chaque bouche, m (1 par défaut, 0 : aucun ; longueur développée réelle quand la bouche d'un réseau tracé a une autre hauteur que la gaine), prise sur la longueur de l'antenne, calculée par NF DTU 68.3 P1-1-1 § A.3.5.1, sans majoration pour coude."
+         },
+         "flexBoucheMax": {
+          "type": "number",
+          "default": 2,
+          "description": "Longueur de flexible admise au plus quand la géométrie l'impose, m (2 par défaut). Au-delà, la gaine rigide parcourt le reste de la descente."
          },
          "piquage": {
           "type": "integer",
@@ -1050,6 +1143,77 @@
           "rendement": {
            "type": "number",
            "description": "Ventilateur : rendement global."
+          },
+          "cta": {
+           "type": "object",
+           "description": "CTA : profil (cases de 250 mm, \"i,k\", vues de face), profondeur en mm, tour (0, 90, 180 ou 270 sur le plan) et branches : { soufflage, reprise, air_neuf, rejet } : { face (x+, x-, y+, y-, z+, z-), pos [x, y, z] en mm, forme (circulaire ou rectangulaire), d ou l et h (piquage, mm), piegeL (longueur du piège à son, mm), piegePa (sa perte de charge, Pa) }. Chaque piquage reçoit une transformation à la section du réseau puis un piège à son.",
+           "properties": {
+            "profil": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "profondeur": {
+             "type": "number"
+            },
+            "tour": {
+             "type": "number",
+             "enum": [
+              0,
+              90,
+              180,
+              270
+             ]
+            },
+            "branches": {
+             "type": "object",
+             "additionalProperties": {
+              "type": "object",
+              "properties": {
+               "face": {
+                "type": "string",
+                "enum": [
+                 "x+",
+                 "x-",
+                 "y+",
+                 "y-",
+                 "z+",
+                 "z-"
+                ]
+               },
+               "pos": {
+                "type": "array",
+                "items": {
+                 "type": "number"
+                }
+               },
+               "forme": {
+                "type": "string",
+                "enum": [
+                 "circulaire",
+                 "rectangulaire"
+                ]
+               },
+               "d": {
+                "type": "number"
+               },
+               "l": {
+                "type": "number"
+               },
+               "h": {
+                "type": "number"
+               },
+               "piegeL": {
+                "type": "number"
+               },
+               "piegePa": {
+                "type": "number"
+               }
+              }
+             }
+            }
+           }
           },
           "debit": {
            "type": "number",

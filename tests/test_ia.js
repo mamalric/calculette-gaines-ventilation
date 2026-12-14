@@ -22,8 +22,8 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
     const r = IA.calculer(IA.exemple()).resume;
     assert.strictEqual(r.conforme, true, r.verdict);
     assert.deepStrictEqual(r.ventilateurs.map(v => v.cote), ["soufflage", "extraction"]);
-    proche(r.ventilateurs[0].p_totale_pa, 698, 0.5, "soufflage");
-    proche(r.ventilateurs[1].p_totale_pa, 481, 0.5, "extraction");
+    proche(r.ventilateurs[0].p_totale_pa, 699, 0.5, "soufflage");
+    proche(r.ventilateurs[1].p_totale_pa, 482, 0.5, "extraction");
     assert.ok(r.troncons.every(t => t.section), "une section par tronçon");
     assert.ok(r.hypotheses.some(h => /hors de son domaine/.test(h)), "domaine du DTU rappelé hors logement");
   });
@@ -108,7 +108,7 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
     const r = await c.demander("tools/call", { name: "gaines_calculer", arguments: { reseau: ex.result.structuredContent } });
     assert.strictEqual(r.result.isError, false);
     assert.deepStrictEqual(JSON.parse(r.result.content[0].text), r.result.structuredContent, "texte = JSON du contenu structuré");
-    proche(r.result.structuredContent.ventilateurs[0].p_totale_pa, 698, 0.5);
+    proche(r.result.structuredContent.ventilateurs[0].p_totale_pa, 699, 0.5);
     const mauvais = await c.demander("tools/call", { name: "gaines_calculer", arguments: { reseau: { noeuds: [], troncons: [{ id: "T", de: "A", vers: "B" }] } } });
     assert.strictEqual(mauvais.result.isError, true, "réseau invalide signalé à l'agent");
     const deb = await c.demander("tools/call", { name: "gaines_debit", arguments: { mode: "travail", categorie: "bureaux", occupants: 4 } });
@@ -174,7 +174,7 @@ const OUTILS = ["gaines_catalogue", "gaines_exemple", "gaines_calculer", "gaines
     const r = IA.calculer(e).resume;
     assert.ok(r.troncons.some(t => t.singulieres.some(z => /dérivation à 45°/.test(z.nom))));
     assert.ok(r.hypotheses.some(h => /^Piquages à 45°/.test(h)));
-    assert.ok(r.ventilateurs[0].p_totale_pa < 698 && Math.abs(r.ventilateurs[1].p_totale_pa - 481) < 0.5);
+    assert.ok(r.ventilateurs[0].p_totale_pa < 699 && Math.abs(r.ventilateurs[1].p_totale_pa - 482) < 0.5);
     const f = IA.exemple(); f.parametres.piquage = 30; f.troncons[1].piquage = 60;
     const c = IA.completer(f);
     assert.ok(c.erreurs.some(x => /parametres\.piquage/.test(x) && /90, 45/.test(x)));

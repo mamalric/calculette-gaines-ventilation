@@ -306,7 +306,7 @@
     "Dérivation rectangulaire (tableau A.11) : le texte ne précise pas la vitesse de référence ; on prend celle de la branche, comme au tableau A.16 dont les valeurs sont voisines.",
     "Transformations : angle de 30° pour les tableaux rectangulaires ; réductions circulaires coniques d'angle au plus 45° (tableau A.1) ; passages de rectangulaire à circulaire lus dans les tableaux A.12 et A.14, les tableaux A.13 et A.15 du texte paraissant erronés.",
     "Coudes rectangulaires : coefficient C1 pris pour le rapport des côtés le plus défavorable ; le texte ne traite que les coudes à 90°, la même valeur est retenue à 45° (entrée la plus proche, § A.3). Sections oblongues traitées comme des rectangles de mêmes côtés.",
-    "Flexibles : formule majorante des § A.3.5.1 et A.3.5.2 (10⁷ au lieu de 9·10⁶ du § A.2.1), longueur majorée de 2 m par coude."
+    "Flexibles : formule majorante des § A.3.5.1 et A.3.5.2 (10⁷ au lieu de 9·10⁶ du § A.2.1), longueur majorée de 2 m par coude. Le flexible de raccordement des bouches est compté droit, sans cette majoration."
   ];
 
   /* Hypothèses de la note. Sans piquage à 45° demandé, la liste de base. Sinon la ligne des tés est
