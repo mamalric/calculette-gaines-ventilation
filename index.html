@@ -28,7 +28,7 @@
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
 <link rel="describedby" type="application/json" href="b27-outil.json">
 <link rel="stylesheet" href="src/style.css?v=1">
-<link rel="stylesheet" href="src/gaines.css?v=9">
+<link rel="stylesheet" href="src/gaines.css?v=11">
 <script>try{var t=localStorage.getItem('calculette_gv_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -46,6 +46,7 @@
     <button type="button" class="btn sec" id="btnSynthese" data-ico="copier" title="Synthèse en texte, à coller dans un mail ou une note">Synthèse</button>
     <button type="button" class="btn sec" id="bNote" data-ico="imprimante" title="Ouvrir la note de calcul à la charte B27, à enregistrer en PDF">Note de calcul</button>
     <button type="button" class="btn sec" id="bPilotage" hidden></button>
+    <button type="button" class="bouton-icone" id="btnGuideIA" aria-label="Guide du pilotage par une IA" title="Comment piloter la calculette avec une IA">?</button>
     <input type="file" id="fichier" accept=".json,application/json" hidden>
     <button type="button" class="bouton-icone" id="btnTheme" aria-label="Changer de thème"></button>
     <button type="button" class="bouton-icone" id="btnApropos" data-ico="engrenage" aria-label="À propos et sources" title="À propos de l'outil"></button>
@@ -81,6 +82,94 @@
   <div class="modale-corps">
     <textarea class="synthese" id="txtSynthese" readonly aria-label="Synthèse du calcul"></textarea>
     <p class="hint">Texte brut, à coller dans un mail ou une note. Les valeurs suivent les saisies en cours.</p>
+  </div>
+</dialog>
+
+<dialog id="dlgGuideIA" class="modale noprint" aria-labelledby="dlgGuideIATitre">
+  <div class="modale-tete">
+    <h2 id="dlgGuideIATitre" data-ico="ampoule" data-ico-taille="15">Piloter la calculette avec une IA</h2>
+    <span class="espace"></span>
+    <button type="button" class="bouton-icone" id="btnGuideIAFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps guide">
+    <section class="stats-groupe">
+      <h3 data-ico="info" data-ico-taille="14">À quoi ça sert</h3>
+      <p>Vous demandez, avec vos mots, à l'assistant <b>Claude</b> ou <b>ChatGPT</b> de lire ou de modifier le réseau affiché ici, et la page se redessine toute seule. Aucune commande à taper.</p>
+    </section>
+    <section class="stats-groupe">
+      <h3 data-ico="reglages" data-ico-taille="14">Installer, une seule fois par ordinateur</h3>
+      <p>Il faut d'abord l'application <b>Claude</b> ou <b>ChatGPT</b> installée sur votre ordinateur Windows et connectée à votre compte. Le site de l'assistant ouvert dans le navigateur ne suffit pas. Cliquez sur la vôtre :</p>
+      <details>
+        <summary>J'utilise l'application Claude</summary>
+        <ol>
+          <li>Téléchargez le fichier d'installation :<br><a class="btn petit" href="pilotage-calculette-gaines.mcpb" download data-ico="telecharger">Télécharger pour Claude</a></li>
+          <li>Ouvrez votre dossier <b>Téléchargements</b> et faites un double-clic sur le fichier <b>pilotage-calculette-gaines</b>.</li>
+          <li>Claude s'ouvre : cliquez sur <b>Installer</b> (Install). C'est terminé.</li>
+        </ol>
+        <p class="hint">Rien ne s'ouvre au double-clic ? Dans Claude, ouvrez les réglages (Settings), puis Extensions, et faites glisser le fichier dans la fenêtre. Si l'installation est refusée, demandez à votre service informatique.</p>
+      </details>
+      <details>
+        <summary>J'utilise ChatGPT (Codex)</summary>
+        <p><b>Le plus simple : demandez-lui de faire l'installation.</b> Copiez ce texte, collez-le dans Codex, puis acceptez les actions qu'il vous propose.</p>
+        <div class="demande">
+          <p id="demandeInstall">Installe sur cet ordinateur la liaison avec la calculette Gaines de ventilation. Télécharge https://github.com/mamalric/calculette-gaines-ventilation dans un dossier de mes Documents, vérifie que Node.js est installé (sinon guide-moi pour l'installer), puis ajoute à ta configuration un serveur MCP nommé gaines qui lance node sur le fichier src/mcp_serveur.js. Explique-moi chaque étape simplement et dis-moi quand c'est prêt.</p>
+          <button type="button" class="btn petit sec" data-copier="demandeInstall" data-ico="copier">Copier</button>
+        </div>
+        <details>
+          <summary>Ou l'installer vous-même, pas à pas</summary>
+          <ol>
+            <li><b>Installez Node.js</b>, le programme qui fait tourner la liaison. Sur <a href="https://nodejs.org/fr/download" target="_blank" rel="noopener">la page de téléchargement de Node.js</a>, ignorez le cadre rempli de commandes en haut : descendez jusqu'au bouton vert <b>Windows Installateur (.msi)</b>. Ouvrez le fichier téléchargé et cliquez sur "Next" jusqu'à la fin, sans rien changer.</li>
+            <li><b>Téléchargez la calculette</b> : <a href="https://github.com/mamalric/calculette-gaines-ventilation/archive/refs/heads/main.zip">le fichier compressé</a>. Faites un clic droit dessus, "Extraire tout", et choisissez votre dossier Documents. Ne déplacez plus ce dossier ensuite.</li>
+            <li><b>Copiez l'emplacement du programme</b> : ouvrez le dossier extrait, puis le dossier <b>src</b>. Faites un clic droit sur <b>mcp_serveur.js</b> (avec la touche Maj enfoncée sous Windows 10), puis "Copier en tant que chemin d'accès".</li>
+            <li><b>Déclarez-le dans l'application</b> : ouvrez les réglages (Settings), puis "MCP servers", puis "Add server". Nom : <b>gaines</b>. Type : <b>STDIO</b>. Commande : <b>node</b>. Argument : collez l'emplacement, en retirant les guillemets au début et à la fin.</li>
+            <li>Enregistrez (Save), puis redémarrez (Restart).</li>
+          </ol>
+        </details>
+      </details>
+    </section>
+    <section class="stats-groupe">
+      <h3 data-ico="succes" data-ico-taille="14">À chaque fois</h3>
+      <ol>
+        <li>Ouvrez l'application Claude ou ChatGPT et commencez une nouvelle conversation (avec Claude : une conversation ordinaire).</li>
+        <li>Ici, cliquez sur <b>Pilotage IA</b>, en haut de la page. Si le navigateur demande l'accès aux applications de l'appareil, acceptez.</li>
+        <li>Fermez ce guide : tant qu'une fenêtre de la page est ouverte, l'assistant ne peut rien modifier.</li>
+        <li>Dans la conversation, écrivez la phrase ci-dessous. La première fois, l'application demande si l'assistant peut utiliser la calculette : acceptez.</li>
+      </ol>
+      <div class="demande">
+        <p id="demandeLire">Lis le réseau de la calculette.</p>
+        <button type="button" class="btn petit sec" data-copier="demandeLire" data-ico="copier">Copier</button>
+      </div>
+      <p class="hint">Le bouton en haut de la page dit où vous en êtes :</p>
+      <table>
+        <tr><td>Pilotage IA</td><td>La liaison est éteinte : cliquez dessus.</td></tr>
+        <tr><td>IA : en attente</td><td>L'assistant n'est pas encore là. Quittez complètement l'application (aussi par son icône près de l'horloge), rouvrez-la et commencez une nouvelle conversation.</td></tr>
+        <tr><td>IA : connectée</td><td>Tout est prêt. Un nouveau clic arrête la liaison.</td></tr>
+        <tr><td>IA : bloquée</td><td>Le navigateur a refusé l'accès : autorisez-le dans les réglages du site, puis rechargez la page.</td></tr>
+      </table>
+    </section>
+    <section class="stats-groupe">
+      <h3 data-ico="copier" data-ico-taille="14">Exemples de demandes</h3>
+      <ul>
+        <li>"Quelles sont les alertes, et que proposes-tu ?"</li>
+        <li>"D'où vient la perte de charge du circuit le plus défavorisé ?"</li>
+        <li>"Passe le tronçon T12 en Ø160."</li>
+        <li>"Mets toutes les bouches des bureaux à 30 m³/h."</li>
+        <li>"Essaie les piquages à 45° et dis-moi ce qu'on gagne."</li>
+        <li>"Remets le réseau d'avant."</li>
+      </ul>
+    </section>
+    <section class="stats-groupe">
+      <h3 data-ico="attention" data-ico-taille="14">À savoir</h3>
+      <ul>
+        <li><b>Montrer un élément :</b> l'assistant ne voit pas votre écran. Cliquez sur la gaine pour lire son numéro de tronçon, ou donnez le nom du local ou de la bouche.</li>
+        <li><b>Revenir en arrière :</b> Ctrl+Z dans la page, ou demandez "remets le réseau d'avant".</li>
+        <li><b>Retoucher sans tout refaire :</b> commencez par "modifie seulement...". Demander un nouveau réseau remplace tout le tracé.</li>
+        <li><b>Plusieurs onglets :</b> c'est le dernier regardé qui est modifié.</li>
+        <li><b>Note de calcul :</b> elle se produit avec le bouton "Note de calcul" de la page.</li>
+        <li><b>Données :</b> la liaison reste sur votre ordinateur, mais ce que l'assistant lit est transmis à son service, comme le reste de la conversation.</li>
+        <li><b>Responsabilité :</b> l'assistant peut se tromper. L'ingénieur vérifie les hypothèses et les résultats avant de les reprendre.</li>
+      </ul>
+    </section>
   </div>
 </dialog>
 
@@ -337,13 +426,13 @@
 <script src="src/assemblage3d.js?v=10"></script>
 <script src="src/vue3d.js?v=9"></script>
 <script src="src/symboles.js?v=1"></script>
-<script src="src/plan2d.js?v=2"></script>
+<script src="src/plan2d.js?v=3"></script>
 <script src="src/fonds.js?v=1"></script>
-<script src="src/traceur.js?v=3"></script>
+<script src="src/traceur.js?v=4"></script>
 <script src="src/charte_b27.js?v=1"></script>
 <script src="src/note_b27.js?v=1"></script>
 <script src="src/visionneuse3d.js?v=2"></script>
 <script src="src/editeur_cta.js?v=3"></script>
-<script src="src/gaines.js?v=17"></script>
+<script src="src/gaines.js?v=19"></script>
 </body>
 </html>

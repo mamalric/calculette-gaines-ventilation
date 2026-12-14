@@ -119,7 +119,7 @@
     });
   }
 
-  /* Le niveau "etage" vu de dessus. Rend { pieces, couverts, propres, sources, bouches, grilles, textes, toucher } ; null s'il n'y
+  /* Le niveau "etage" vu de dessus. Rend { pieces, couverts, propres, sources, bouches, grilles, textes, droites, toucher, sur } ; null s'il n'y
      a rien. couverts : les tronçons dessinés ; propres : ceux qui ont leurs pièces à eux (les autres, de même
      section à la suite, sont réunis à la pièce d'un voisin, citée dans sa liste "lies"). */
   function plan(reseau, resultat, etage) {
@@ -249,20 +249,53 @@
       for (const id of ids) { if (s.bouche) bouches[id] = s.bouche; if (s.grille) grilles[id] = s.grille; }
     });
 
-    // tronçon de la pièce vue sous le point (x, y), à "tol" mètres près
-    const toucher = (x, y, tol) => {
+    // les parties droites dessinées de chaque tronçon, mises bout à bout : pour y écrire sa section
+    const droites = {};
+    for (const q of posees) {
+      if (!q.t || !/^droit/.test(q.id) || Math.abs(q.ports[0].dir[2]) > 0.3) continue;
+      const [a, b] = [q.ports[0].p, q.ports[1].p].map(p => ({ x: p[0], y: -p[1] }));
+      const l = droites[q.t] || (droites[q.t] = []);
+      const prend = s => {                                         // bout à bout et dans le même axe
+        for (const [p, autre] of [[a, b], [b, a]]) for (const k of [0, 1]) {
+          if (Math.hypot(s[k].x - p.x, s[k].y - p.y) > 0.01) continue;
+          const ux = s[1].x - s[0].x, uy = s[1].y - s[0].y;
+          if (Math.abs(ux * (b.y - a.y) - uy * (b.x - a.x)) > 0.01 * Math.hypot(ux, uy)) continue;
+          s[k] = autre; return true;
+        }
+        return false;
+      };
+      if (!l.some(prend)) l.push([a, b]);
+    }
+
+    // la pièce vue sous le point (x, y), à "tol" mètres près
+    const sous = (x, y, tol) => {
       const i = Math.floor((x - x0) * E), j = Math.floor((y - y0) * E), n = Math.max(1, Math.round(tol * E));
       for (let d = 0; d <= n; d++) for (let b = -d; b <= d; b++) for (let a = -d; a <= d; a++) {
         if (Math.max(Math.abs(a), Math.abs(b)) !== d) continue;
         const c = i + a, l = j + b;
         if (c < 0 || l < 0 || c >= W || l >= H) continue;
         const k = pb[l * W + c];
-        if (k && posees[k - 1].t) return posees[k - 1].t;
+        if (k && posees[k - 1].t) return posees[k - 1];
       }
       return null;
     };
+    // son tronçon
+    const toucher = (x, y, tol) => { const q = sous(x, y, tol); return q ? q.t : null; };
+    // le point de son axe au plus près : où marquer l'accroche
+    const sur = (x, y, tol) => {
+      const q = sous(x, y, tol);
+      if (!q) return null;
+      let pres = null;
+      for (let i = 1; i < q.ports.length; i++) {
+        const a = q.ports[0].p, b = q.ports[i].p, dx = b[0] - a[0], dy = -(b[1] - a[1]), l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y + a[1]) * dy) / l2)), px = a[0] + dx * t, py = -a[1] + dy * t;
+        const d = Math.hypot(x - px, y - py);
+        if (!pres || d < pres.d) pres = { d, x: px, y: py };
+      }
+      return { t: q.t, p: pres ? { x: pres.x, y: pres.y } : { x, y } };
+    };
     const propres = new Set(posees.map(q => q.t).filter(Boolean));
-    return { pieces, couverts: new Set([...propres, ...posees.flatMap(q => q.lies || [])]), propres, sources, bouches, grilles, textes, toucher };
+    return { pieces, couverts: new Set([...propres, ...posees.flatMap(q => q.lies || [])]), propres, sources, bouches, grilles, textes, droites, toucher, sur };
   }
 
   const API = { plan, aretes, axe };

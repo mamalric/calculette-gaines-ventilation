@@ -1069,7 +1069,9 @@
     return L.join("\n");
   }
   const APROPOS = {
-    versions: [{ v: "v8", date: "2026-12-14", titre: "Symboles et annotations du tracé",
+    versions: [{ v: "v9", date: "2026-12-14", titre: "Guide du pilotage par une IA",
+        texte: "Un bouton \"?\" à côté de \"Pilotage IA\" ouvre le mode d'emploi : installation pas à pas sans commande à taper (fichier à double-cliquer pour Claude), mise en route, états du bouton, exemples de demandes et précautions. Corrigé : l'accroche de saisie et les sections se posent sur les gaines dessinées, et non plus sur le trait de saisie masqué." },
+      { v: "v8", date: "2026-12-14", titre: "Symboles et annotations du tracé",
         texte: "Conventions de dessin sur l'onglet Tracé : raccord circulaire en trait caché dans le conduit, sans barre ; diffuseurs de soufflage et de reprise sur plénum, à l'échelle du piquage ; grille de prise d'air et de rejet avec le sens de l'air et son nom ; module de régulation en cartouche dans le conduit, repéré MR ; clapet coupe-feu de colonne avec sa lame et son mécanisme ; flèche de traversée des colonnes dans le sens de l'air ; piège à son avec ses baffles. Les gaines ne portent plus que leur section ; le numéro du tronçon, son débit et sa vitesse se lisent en le cliquant, le débit d'une bouche reste écrit à côté d'elle." },
       { v: "v7", date: "2026-12-14", titre: "Tracé sur plan aux vraies pièces",
         texte: "L'onglet Tracé dessine les pièces de la vue 3D, vues de dessus et au trait : coudes, tés, culottes, transformations, flexibles, brides, clapets, pièges à son et CTA à leurs cotes, gaines du dessous masquées, axe en trait mixte sur les conduits circulaires. Le plan et la 3D viennent de la même bibliothèque et ne peuvent plus différer. Les gestes de saisie ne changent pas ; on clique sur la pièce dessinée, et la gaine reprend un trait simple pendant qu'on la glisse." },
@@ -1142,6 +1144,16 @@
   CHARTE.initTheme();
   CHARTE.initAide(AIDES_PAGE);
   CHARTE.initModales({ apropos: APROPOS, synthese });
+  // guide du pilotage par une IA : le "?" à côté du bouton "Pilotage IA"
+  $("btnGuideIA").addEventListener("click", () => $("dlgGuideIA").showModal());
+  $("btnGuideIAFermer").addEventListener("click", () => $("dlgGuideIA").close());
+  // le bouton "Copier" d'une phrase à donner à l'assistant ; son libellé le confirme (un message resterait sous le guide)
+  for (const b of $("dlgGuideIA").querySelectorAll("[data-copier]")) b.addEventListener("click", async () => {
+    const texte = $(b.dataset.copier), libelle = b.lastChild, avant = libelle.textContent;
+    try { await navigator.clipboard.writeText(texte.textContent); libelle.textContent = "Copié"; }
+    catch (e) { getSelection().selectAllChildren(texte); libelle.textContent = "Ctrl+C pour copier"; }
+    setTimeout(() => { libelle.textContent = avant; }, 2500);
+  });
   initAffaire();
   { const s = reseau.noeuds.find(n => n.type === "source"); if (s) { trc.sel = { type: "noeud", id: s.id }; trc.niveau = s.etage || 0; } }
   let cadre = false;

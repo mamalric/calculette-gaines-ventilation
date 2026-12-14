@@ -2,6 +2,26 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (guide réécrit pour des débutants)
+
+- Demande de Marius : le guide doit accompagner des personnes à l'aise ni avec Node.js ni avec une ligne de commande, ne pas valoir que pour Claude, et ne pas parler de `start.bat`.
+- Aucune commande à taper : pour l'application Claude, extension à double-cliquer `pilotage-calculette-gaines.mcpb` (Node.js fourni par l'application, documentation Anthropic) ; pour ChatGPT (Codex), une demande à copier, ou le formulaire "MCP servers" de l'application (documentation OpenAI), avec l'installation de Node.js pas à pas.
+- Nouveaux : `outils/faire_extension.py`, `tests/test_extension.py` (l'extension est à jour et son serveur calcule depuis l'archive extraite).
+- Non essayé : l'installation de l'extension dans l'application Claude et les deux voies Codex. À faire sur un poste sans la liaison avant de diffuser le guide.
+- Une extension installée ne se met pas à jour seule : après une évolution de ses modules, la refabriquer et la réinstaller.
+
+## 2026-12-14 (accroche dans le vide, signalée par Marius ; cause de fond à décider)
+
+- Corrigé (en local, avec la version 9) : l'accroche de saisie et les sections se posaient sur le trait de saisie, masqué depuis la version 7 ; elles se posent sur la gaine dessinée.
+- Cause de fond, non corrigée : la pose des pièces allonge la gaine quand une pièce ne rentre pas dans la longueur tracée et ne rattrape pas l'écart en travers. Sur le réseau d'essai, la gaine dessinée s'écarte du tracé jusqu'à 1,13 m, et des bouches sortent au-delà du point tracé. Sources : départ de la centrale, antennes (module et flexible de 1 m), tronçons très courts. Ce défaut est apparu sur le plan avec la version 7, publiée sans contrôle de cet écart.
+- Proposé à Marius : le tracé fait foi (bouches et colonnes à leur place, flexible raccourci, pas de longueur droite imposée quand la place manque, alerte sur ce qui ne tient pas). En attente de sa réponse.
+
+## 2026-12-14 (guide du pilotage par une IA)
+
+- Marius demande que le guide du bouton "Pilotage IA" soit dans la calculette. Version 9 : un bouton "?" à côté ouvre le mode d'emploi (installation sur un poste, mise en route, états du bouton, exemples de demandes, précautions).
+- Liaison essayée de bout en bout sur une copie de travail (port à part) : connexion, lecture, modification, restauration, refus tant qu'une fenêtre est ouverte, liaison gardée après rechargement.
+- Pas encore publiée : en attente de l'accord de Marius.
+
 ## 2026-12-14 (symboles et annotations du tracé, étape 2)
 
 - Planche de 9 points (aujourd'hui, proposé, dessin validé) montrée à Marius : "tout oui", croisement A (la gaine du dessous reste coupée), appliquer et publier.

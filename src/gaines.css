@@ -136,3 +136,19 @@ dialog#dlgCta.modale.large{width:min(1040px,96vw)}
 .cta-pa{justify-self:end;white-space:nowrap;font-size:12px;color:var(--encre-2)}
 .cta-pa input[type=number]{width:62px}
 @media (max-width:760px){.cta-ligne{grid-template-columns:1fr 1fr}}
+/* guide du pilotage par une IA */
+#btnGuideIA{font-weight:700;font-size:15px}
+.guide p{margin:0 0 8px}
+.guide ol,.guide ul{margin:0;padding-left:20px}
+.guide li{margin:0 0 5px}
+.guide a{color:var(--primaire-encre)}
+.guide details{border:1px solid var(--ligne);border-radius:var(--rayon-s);padding:0 12px;margin:0 0 8px}
+.guide details[open]{padding-bottom:10px}
+.guide summary{cursor:pointer;font-weight:600;padding:9px 0}
+.guide ol>li{margin-bottom:8px}
+.guide a.btn{display:inline-flex;margin-top:5px;color:var(--sur-primaire);text-decoration:none}
+.guide .demande{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.guide .demande p{flex:1 1 320px;min-width:0;margin:0;background:var(--papier-3);border:1px solid var(--ligne);border-radius:var(--rayon-s);padding:8px 10px}
+.guide table{width:100%;border-collapse:collapse;margin-top:10px}
+.guide td{border-bottom:1px solid var(--ligne);padding:5px 10px 5px 0;vertical-align:top;text-align:left}
+.guide td:first-child{font-weight:600;white-space:nowrap}

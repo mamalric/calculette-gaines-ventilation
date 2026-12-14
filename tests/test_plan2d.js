@@ -72,4 +72,14 @@ test("jonction circulaire : pas de collerette, et le raccord en trait caché à 
   assert.ok(Math.abs(bord - 0.08) < 0.001, "rien au-delà du diamètre : " + bord);
 });
 
+test("accroche et section : sur la gaine dessinée, rien dans le vide", () => {
+  const p = vue([["a", 0, 0], ["b", 6, 0]], [["a", "b", plat(600, 200)]]);
+  const h = p.sur(3, 0.25, 0.02);
+  assert.ok(h && h.t === "T0" && Math.abs(h.p.x - 3) < 0.05 && Math.abs(h.p.y) < 0.001, "marque sur l'axe de la gaine");
+  assert.strictEqual(p.sur(3, 0.6, 0.02), null);
+  assert.strictEqual(p.droites.T0.length, 1, "les longueurs droites mises bout à bout");
+  const [u, v] = p.droites.T0[0];
+  assert.ok(Math.abs(v.x - u.x) > 5, "sur toute la longueur");
+});
+
 console.log(`${n} tests passés`);

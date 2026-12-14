@@ -132,25 +132,36 @@
       if (!s) return { l: 0.1, rond: true, s: null };
       return { l: (s.d || s.l) / 1000, rond: !!s.d, s };
     }
+    /* Ce qui se saisit sous le point. Quand les pièces sont dessinées, seul ce qui se voit s'accroche : le
+       trait de saisie, masqué, peut passer à côté de la gaine qui en est issue. "dessin" : où marquer l'accroche. */
     toucher(p) {
       const r = this.r, tol = 9 * this.px, ici = n => (n.etage || 0) === this.niveau;
+      const plan = this.cache && this.cache.niveau === this.niveau ? this.cache.plan : null;
       for (const n of r.noeuds) {
         if (!ici(n)) continue;
         if (n.type === "source") {
-          const b = this.cache && this.cache.plan && this.cache.plan.sources[n.id];
+          const b = plan && plan.sources[n.id];
           if (b ? p.x >= b.x0 - tol && p.x <= b.x1 + tol && p.y >= b.y0 - tol && p.y <= b.y1 + tol : Math.abs(p.x - n.x) <= Math.max(0.85, tol) && Math.abs(p.y - n.y) <= Math.max(0.5, tol)) return { type: "noeud", id: n.id };
         }
-        if (n.type === "groupe" && dist(p, n) <= Math.max(0.28, tol)) return { type: "noeud", id: n.id };
+        if (n.type === "groupe") {
+          const ou = (plan && (plan.bouches[n.id] || plan.grilles[n.id])) || n;
+          if (dist(p, ou) <= Math.max(0.28, tol)) return { type: "noeud", id: n.id, dessin: { x: ou.x, y: ou.y } };
+        }
       }
-      const n = T.noeudProche(r, this.niveau, p, tol, x => x.type === "noeud");
+      // un noeud de raccordement ne se saisit que là où une pièce est dessinée
+      const touche = n => r.troncons.filter(t => t.de === n.id || t.vers === n.id);
+      const n = T.noeudProche(r, this.niveau, p, tol, x => x.type === "noeud" && (!plan || !!plan.sur(x.x, x.y, tol) || !touche(x).some(t => plan.couverts.has(t.id))));
       if (n) return { type: "noeud", id: n.id };
       // la pièce dessinée sous le curseur désigne son tronçon, même quand elle s'écarte du trait de saisie
-      const c = this.cache, tid = c && c.plan && c.niveau === this.niveau && c.plan.toucher(p.x, p.y, tol / 2);
-      // une pièce peut réunir plusieurs tronçons à la suite : celui dont le trait passe au plus près
-      const reunis = tid ? [tid, ...c.plan.pieces.filter(q => q.t === tid).flatMap(q => q.lies).filter(i => !c.plan.propres.has(i))] : [];
-      const vu = tid && T.segmentProche(r, this.niveau, p, t => reunis.includes(t.id));
-      if (vu) return { type: "troncon", id: vu.t.id, i: vu.i, p: vu.p };
-      const s = T.segmentProche(r, this.niveau, p);
+      const vue = plan && plan.sur(p.x, p.y, tol / 2);
+      if (vue) {
+        // une pièce peut réunir plusieurs tronçons à la suite : celui dont le trait passe au plus près
+        const reunis = [vue.t, ...plan.pieces.filter(q => q.t === vue.t).flatMap(q => q.lies).filter(i => !plan.propres.has(i))];
+        const s = T.segmentProche(r, this.niveau, p, t => reunis.includes(t.id));
+        if (s) return { type: "troncon", id: s.t.id, i: s.i, p: s.p, dessin: vue.p };
+      }
+      // le trait de saisie ne compte que pour les tronçons qui ne sont pas dessinés
+      const s = T.segmentProche(r, this.niveau, p, t => !plan || !plan.couverts.has(t.id));
       if (s && s.d <= Math.max(this.dimensions(s.t.id).l / 2, tol)) return { type: "troncon", id: s.t.id, i: s.i, p: s.p };
       return null;
     }
@@ -398,7 +409,7 @@
       }
       if (plan) s.push(...this.dessinerPieces(plan));
       s.push(...halos, ...bords, ...interieurs, ...details);
-      s.push(...this.colonnes(plan), ...this.terminaux(plan), ...this.etiquettes(liste));
+      s.push(...this.colonnes(plan), ...this.terminaux(plan), ...this.etiquettes(liste, plan));
       s.push(`<g class="apercu-trace"></g>`);
       if (this.mesure.length) s.push(`<circle cx="${f(this.mesure[0].x)}" cy="${f(this.mesure[0].y)}" r="${f(5 * px)}" class="repere-point"/>`);
       const repere = r.parametres.repere;
@@ -526,7 +537,7 @@
       }
       return s;
     }
-    etiquettes(liste) {
+    etiquettes(liste, plan) {
       const res = this.o.resultat(), px = this.px, s = [], boites = [];
       if (!res || this.vue.w > 90) return s;
       const tri = [...liste].sort((a, b) => ((res.troncons[b.t.id] || {}).q || 0) - ((res.troncons[a.t.id] || {}).q || 0));
@@ -543,8 +554,10 @@
       for (const h of tri) {
         const x = res.troncons[h.t.id];
         if (!x) continue;
+        // sur la partie droite dessinée ; sur le trait de saisie tant que le tronçon n'est pas dessiné
         let best = null;
-        for (let k = 1; k < h.pts.length; k++) { const L = dist(h.pts[k - 1], h.pts[k]); if (!best || L > best.L) best = { L, a: h.pts[k - 1], b: h.pts[k] }; }
+        const droites = plan && plan.couverts.has(h.t.id) ? plan.droites[h.t.id] || [] : h.pts.slice(1).map((p, k) => [h.pts[k], p]);
+        for (const [a, b] of droites) { const L = dist(a, b); if (!best || L > best.L) best = { L, a, b }; }
         if (!best) continue;
         // la section seule, comme sur un plan ; le numéro du tronçon et son débit se lisent en le cliquant
         const texte = x.section ? (x.section.d ? "Ø" + x.section.d : x.section.l + " x " + x.section.h) : "?";
@@ -594,7 +607,7 @@
         }
       } else if (this.souris && this.outil === "gaine") {
         const h = this.toucher(this.souris.p);
-        if (h) { const p = h.p || T.noeud(this.r, h.id); s.push(`<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(7 * px)}" fill="none" stroke="${c}" stroke-width="${f(2 * px)}"/>`); }
+        if (h) { const p = h.dessin || h.p || T.noeud(this.r, h.id); s.push(`<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(7 * px)}" fill="none" stroke="${c}" stroke-width="${f(2 * px)}"/>`); }
       } else if (this.souris && this.outil === "bouche") {
         const q = this.aligner(this.souris.p), copie = JSON.parse(JSON.stringify({ plan: 1, parametres: this.r.parametres, noeuds: this.r.noeuds, troncons: this.r.troncons }));
         const res = T.poserBouche(copie, this.niveau, q, { reseau: actif });
